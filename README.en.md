@@ -1,6 +1,6 @@
 # PacketEmu
 
-**[Download PacketEmu 0.5.3 DMG](https://github.com/fooldoc/PacketEmu/releases/download/v0.5.3/PacketEmu-0.5.3.dmg)** · Apple silicon · macOS 15+ · [Release notes and SHA-256](https://github.com/fooldoc/PacketEmu/releases/tag/v0.5.3)
+**[Download PacketEmu 0.5.3 DMG](https://github.com/fooldoc/PacketEmu/releases/download/v0.5.3/PacketEmu-0.5.3.dmg)** · Apple silicon · [System requirements](#system-requirements) · Tested on macOS 26.3 · [Release notes and SHA-256](https://github.com/fooldoc/PacketEmu/releases/tag/v0.5.3)
 
 Open the DMG and drag PacketEmu to Applications. This build is ad hoc signed and has not been notarized by Apple. macOS may block the first launch.
 
@@ -16,22 +16,39 @@ Run two versions of an app on separate Android devices, repeat the same action, 
 | --- | --- |
 | ![Android devices and app versions](docs/screenshots/android.png) | ![iPhone and iPad simulators](docs/screenshots/ios.png) |
 
+## System requirements
+
+- **Mac** — The v0.5.3 DMG contains an Apple silicon (arm64) build only. Intel Macs are unsupported. We tested on **macOS Tahoe 26.3** and recommend macOS 26.
+- **macOS 15 compatibility** — The [app manifest](native/Info.plist) lists 15.0 as the minimum. The main executable and system proxy helper in the published DMG both target 16.0. [Apple's public releases went from macOS 15 to 26](https://support.apple.com/en-us/109033). We have not verified launch or operation on macOS 15.
+- **Capture only** — Choose **只使用网络抓包**. No Android SDK, system image, or Xcode is required. Capturing on a Mac network interface requires macOS authorization.
+- **Android** — PacketEmu downloads the selected images, ADB, and dependencies on demand. ARM64 images require hardware virtualization. Running the packaged app requires no Android Studio, JDK, Python, or Zig installation.
+- **iOS** — Install full Xcode and at least one available iOS Simulator runtime. Command Line Tools alone are insufficient. We checked Xcode 26.6 with iOS 26.5. See [Apple’s Xcode compatibility table](https://developer.apple.com/xcode/system-requirements) for other combinations.
+
+**Android storage and memory** — Allow space for downloads, extracted images, and device data. After image installation, device creation checks for at least 5 GiB free with standalone QEMU or 4 GiB with Android Emulator. The standalone Android 13 installer recommends reserving at least 12 GB. Each ARMv7 guest is configured with 1.5 GiB of RAM and each ARM64 guest with 3 GiB. Leave additional memory for macOS and other apps.
+
 ## Choose an engine
 
-| Engine | System images | Best for |
+Start with **Android Emulator** for Android 11 through 17. Choose **standalone QEMU** for older 32-bit apps. Both offer Android 13 with different system images and services.
+
+| Image library | Device creation options | Architecture and use |
 | --- | --- | --- |
-| Standalone QEMU | Android 6 and 7.0, ARMv7 | Older 32-bit apps. Software emulation makes startup and installation slower |
-| Standalone QEMU | Android 13, ARM64 | A Google AOSP kernel with a ReDroid debug system, without Google Play services |
-| Android Emulator | Supported ARM64 images from Android 11 (API 30) onward | Hardware-accelerated devices with AOSP, Google APIs, or Google Play images |
-| iOS Simulator | Installed Xcode iOS runtimes | iPhone and iPad apps built for Simulator |
+| Standalone QEMU (3 images) | Android 6.0 (API 23), 7.0 (API 24), 13 (API 33) | 6.0 and 7.0 use ARMv7 software emulation. Android 13 uses ARM64 hardware acceleration, an AOSP kernel, and a ReDroid 13 debug system without Google Play services |
+| Android Emulator (54 images) | Android 11, 12, 12L, 13, 14, 15, 16, 17 (API 30–37) | Hardware-accelerated ARM64 images with AOSP, Google APIs, or Google Play. Some versions include API extensions or 16 KB page variants |
+| iOS Simulator | Available iOS runtimes installed in the selected Xcode | Choose a compatible iPhone or iPad model and run Simulator `.app` builds in Apple Simulator |
 
-Both Android engines can run at the same time. PacketEmu bundles standalone QEMU. When you select the Google engine, PacketEmu downloads official components into its private SDK and launches `qemu-system-aarch64-headless` directly. PacketEmu handles windows, touch input, keyboard events, and rotation. You can run it without installing Android Studio, a separate Android Emulator app, or proxy plug-ins.
+### Why does standalone QEMU show only 3 of 208 entries?
 
-Each device keeps the engine you chose at creation. Create another device to use a different engine. Hardware profiles set the screen aspect ratio and density. They do not reproduce every physical device feature. Check the image library for compatibility, as some entries are available for download only.
+The v0.5.3 [offline catalog](frontend/catalog.js) contains **208 Android image entries** across architectures and service variants. Both Android engines filter the same catalog.
+
+- **Standalone QEMU** defaults to **QEMU 可启动**, showing the 3 images listed above. Choose **全部架构** to browse all 208. Entries marked **仅下载** can be saved as ZIP files but cannot create a standalone QEMU device.
+- **Android Emulator** offers **54 ARM64 images**. For Android 13 with Google Play, search for `API 33` in this library and select a Google Play image.
+- **iOS Simulator** lists local Xcode runtimes separately. Install additional iOS versions through Xcode.
+
+These counts reflect the v0.5.3 [UI filters](frontend/app.js) and [installation checks](packetemu/sdk.py). Refreshing the catalog may change them. We have not tested every image for boot and app compatibility. Install an image before creating a device. Each device keeps the engine selected at creation.
 
 ## Quick start
 
-You need **macOS 15 or later and Apple silicon**. Downloads require internet access. Allow at least 12 GB of free disk space for the first installation and more for multiple devices.
+These steps cover Android. For iPhone or iPad, go to [iOS Simulator](#ios-simulator).
 
 The interface is in Simplified Chinese. The labels below match the app.
 

@@ -1,6 +1,6 @@
 # PacketEmu
 
-**[下载 PacketEmu 0.5.3 DMG](https://github.com/fooldoc/PacketEmu/releases/download/v0.5.3/PacketEmu-0.5.3.dmg)** · Apple 芯片 Mac · macOS 15 及以上 · [版本说明与 SHA-256](https://github.com/fooldoc/PacketEmu/releases/tag/v0.5.3)
+**[下载 PacketEmu 0.5.3 DMG](https://github.com/fooldoc/PacketEmu/releases/download/v0.5.3/PacketEmu-0.5.3.dmg)** · Apple 芯片 Mac · [系统要求](#系统要求) · macOS 26.3 已验证 · [版本说明与 SHA-256](https://github.com/fooldoc/PacketEmu/releases/tag/v0.5.3)
 
 打开 DMG，将 PacketEmu 拖到「应用程序」。此版本使用本地临时签名，未经 Apple 公证，首次打开时 macOS 可能会阻止启动。
 
@@ -16,25 +16,42 @@ PacketEmu 在同一个 macOS 窗口里管理 Android 和 iOS 模拟器、查看�
 
 以上截图使用示例数据。点击图片可查看大图。
 
+## 系统要求
+
+- **Mac**　v0.5.3 的 DMG 仅包含 Apple 芯片（arm64）版本，不支持 Intel Mac。已在 **macOS Tahoe 26.3** 上运行并验证，建议使用 macOS 26 系列。
+- **macOS 15 兼容性**　[应用配置](native/Info.plist) 声明最低版本为 15.0，但发布包的主程序和系统代理助手的编译目标均为 16.0。按 [Apple 公布的系统版本](https://support.apple.com/zh-cn/109033)，15 之后的正式大版本是 26。macOS 15 尚未验证，不能保证正常运行。
+- **仅网络抓包**　直接选择「只使用网络抓包」。无需安装 Android SDK、系统镜像或 Xcode。抓取电脑网卡流量时需要 macOS 授权。
+- **运行 Android**　无需 Android Studio。首次安装所选镜像、ADB 和相关组件时需要联网。使用 ARM64 镜像需要硬件虚拟化。安装现成 DMG 无需准备 JDK、Python 或 Zig。
+- **运行 iOS**　需要完整 Xcode 和至少一个可用的 iOS Simulator 运行时。仅安装命令行工具不够。已核对的组合为 Xcode 26.6 和 iOS 26.5，其他组合见 [Apple 的 Xcode 兼容性表](https://developer.apple.com/xcode/system-requirements)。
+
+**Android 存储与内存**　镜像下载、解压和设备数据盘各占空间。镜像就绪后，创建独立 QEMU 设备 要求至少剩余 5 GiB，Android Emulator 要求至少剩余 4 GiB。独立 QEMU 的 Android 13 安装界面建议预留 12 GB 以上。每台 ARMv7 设备配置 1.5 GiB 内存，每台 ARM64 设备配置 3 GiB，另需为 macOS 和其他应用留出内存。
+
 ## 选择运行内核
 
-| 内核 | 可选系统 | 适用场景 |
+想用 Android 11 至 17，优先打开 **Android Emulator**。调试旧版 32 位应用可选 **独立 QEMU**。两者都提供 Android 13，但使用的系统和可选服务不同。
+
+| 镜像仓库 | 可用于创建设备的系统 | 架构与用途 |
 | --- | --- | --- |
-| 独立 QEMU | Android 6、7.0（ARMv7） | 测试旧版 32 位应用。使用软件模拟，启动和安装较慢 |
-| 独立 QEMU | Android 13（ARM64） | 使用 Google AOSP 内核和 ReDroid 调试系统，无 Google Play 服务 |
-| Android Emulator | Android 11 起（API 30+）的受支持 ARM64 镜像 | 优先体验硬件加速。可按需选择 AOSP、Google APIs 或 Google Play 镜像 |
-| iOS Simulator | 本机 Xcode 已安装的 iOS 运行时 | 使用 Apple Simulator 运行 iPhone 和 iPad 模拟器应用 |
+| 独立 QEMU（3 个镜像） | Android 6.0（API 23）、7.0（API 24）、13（API 33） | 6.0 和 7.0 使用 ARMv7 软件模拟。13 使用 ARM64 硬件加速，搭配 AOSP 内核与 ReDroid 13 调试系统，无 Google Play 服务 |
+| Android Emulator（54 个镜像） | Android 11、12、12L、13、14、15、16、17（API 30–37） | ARM64 硬件加速。可选 AOSP、Google APIs、Google Play，部分版本另有扩展 API 或 16 KB 内存页镜像 |
+| iOS Simulator | 所选 Xcode 中已安装且可用的 iOS 运行时 | 按运行时选择兼容的 iPhone 或 iPad 机型，在 Apple Simulator 中运行模拟器版 `.app` |
 
-两种 Android 内核可以同时运行。PacketEmu 内置独立 QEMU，选择 Google 内核时会按需下载官方组件，直接启动私有 SDK 中的 `qemu-system-aarch64-headless`。设备窗口、触控、键盘和横竖屏切换由 PacketEmu 管理。运行时无需安装 Android Studio、独立的 Android Emulator 应用或代理插件。
+### 为什么仓库有 208 项，独立 QEMU 只显示 3 项？
 
-每台设备在创建时绑定一个内核。想切换内核时，请用另一种内核新建设备。机型预设决定画面比例与密度，不能保证具备相应真机的全部硬件能力。部分镜像仅供下载，具体支持情况以镜像仓库的标记为准。
+v0.5.3 的 [离线目录](frontend/catalog.js) 包含 **208 个 Android 镜像条目**，同一版本可能有不同架构和服务。两个 Android 入口使用同一份目录，各自筛选。
+
+- **独立 QEMU** 默认选中「QEMU 可启动」，只有上表中的 3 个镜像。切换到「全部架构」可浏览全部 208 项，标有「仅下载」的条目只能保存 ZIP，不能用该内核建机。
+- **Android Emulator** 可选 **54 个 ARM64 镜像**。例如，要运行带 Google Play 的 Android 13，请在这个入口搜索 `API 33`，选择 Google Play 镜像。
+- **iOS Simulator** 使用本机 Xcode 的运行时，不计入 Android 目录。要添加其他 iOS 版本，请在 Xcode 中安装对应运行时。
+
+以上数量按 v0.5.3 的[界面筛选](frontend/app.js)和[安装条件](packetemu/sdk.py)核对。刷新官方目录后数量可能变化，未逐一实测全部镜像的启动和应用兼容性。系统镜像安装后才能创建对应的设备，每台设备绑定一个内核。
 
 ## 快速上手
 
-安装 Android 镜像时需要联网，建议预留至少 12 GB 磁盘空间。使用 iOS 请参阅 [iOS Simulator](#ios-simulator)。
+以下步骤以 Android 为例。使用 iPhone 或 iPad 请直接查看 [iOS Simulator](#ios-simulator)。
 
 1. 首次打开可选「独立 QEMU」「Android Emulator」「iOS Simulator」或「只使用网络抓包」。不会自动下载组件或镜像。选择 iOS 后才检查 Xcode，iOS 运行时由 Xcode 管理。
-2. 打开「镜像仓库」，选择内核标签，搜索 `Android 13` 或 `API 33`。浏览 Android 仓库使用离线目录，点击刷新才联网同步。点击「下载安装」后按提示确认许可，只安装所选镜像及所需依赖。可在「偏好设置 → 选择组件」单独修复已有设备。
+2. 打开「镜像仓库」，选择内核标签，搜索 `Android 13` 或 `API 33`。浏览时使用离线目录，刷新或安装时会访问官方仓库。点击「下载安装」后按提示确认许可，只安装所选镜像及所需依赖。可在「偏好设置 → 选择组件」单独修复已有设备。
 3. 进入「虚拟设备」→「新建设备」，选择内核、系统镜像和模拟机型。需要调试流量时，勾选「启动时自动抓包」。
 4. 启动设备，在「应用调试」中选择「安装 APK」。点击设备里的输入框即可使用 Mac 键盘，支持中文输入、⌘V 粘贴和 Esc 返回。
 5. 打开「网络抓包」，按设备、域名、路径、方法或状态码筛选。切换到「树形」可以按主机和路径折叠相同接口，在多个标签中对比不同请求。
