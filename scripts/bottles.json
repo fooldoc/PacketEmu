@@ -1,0 +1,245 @@
+{
+  "capstone": {
+    "version": "5.0.9",
+    "license": "BSD-3-Clause",
+    "homepage": "https://www.capstone-engine.org/",
+    "source": "https://github.com/capstone-engine/capstone/archive/refs/tags/5.0.9.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/capstone/blobs/sha256:a6fbf1343829afa5521e8fdba9f0d05246cad3c8caf4833af6d826baaf0db795",
+    "sha256": "a6fbf1343829afa5521e8fdba9f0d05246cad3c8caf4833af6d826baaf0db795"
+  },
+  "dtc": {
+    "version": "1.8.1",
+    "license": "GPL-2.0-or-later OR BSD-2-Clause",
+    "homepage": "https://git.kernel.org/pub/scm/utils/dtc/dtc.git",
+    "source": "https://mirrors.edge.kernel.org/pub/software/utils/dtc/dtc-1.8.1.tar.xz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/dtc/blobs/sha256:2b800aed01f5ebfc9cbb685536ad1625d1d702ab850bd34639865d3457c4f2e8",
+    "sha256": "2b800aed01f5ebfc9cbb685536ad1625d1d702ab850bd34639865d3457c4f2e8"
+  },
+  "e2fsprogs": {
+    "version": "1.47.4",
+    "license": "GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.0-only AND BSD-3-Clause AND MIT",
+    "homepage": "https://e2fsprogs.sourceforge.net/",
+    "source": "https://downloads.sourceforge.net/project/e2fsprogs/e2fsprogs/v1.47.4/e2fsprogs-1.47.4.tar.gz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/e2fsprogs/blobs/sha256:753c95aef34725e1bc3a4778a6c3073596b8b3a2b32bb18ec4f361fce747813b",
+    "sha256": "753c95aef34725e1bc3a4778a6c3073596b8b3a2b32bb18ec4f361fce747813b"
+  },
+  "gettext": {
+    "version": "1.0",
+    "license": "GPL-3.0-or-later AND LGPL-2.1-or-later",
+    "homepage": "https://www.gnu.org/software/gettext/",
+    "source": "https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/gettext/blobs/sha256:98a116d35792ccd730360ffc8c0d8fc5799b2282b96bb7696192c573f064a331",
+    "sha256": "98a116d35792ccd730360ffc8c0d8fc5799b2282b96bb7696192c573f064a331"
+  },
+  "glib": {
+    "version": "2.90.3",
+    "license": "LGPL-2.1-or-later",
+    "homepage": "https://docs.gtk.org/glib/",
+    "source": "https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/glib/blobs/sha256:501f09d5ec7a42388a5add8e346d8d94ee160a6bcd8cc1dc18cfda7b1441d9e9",
+    "sha256": "501f09d5ec7a42388a5add8e346d8d94ee160a6bcd8cc1dc18cfda7b1441d9e9"
+  },
+  "gmp": {
+    "version": "6.3.0",
+    "license": "LGPL-3.0-or-later OR GPL-2.0-or-later",
+    "homepage": "https://gmplib.org/",
+    "source": "https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/gmp/blobs/sha256:b30bf31c50c294e0981d2a7cb4c149e9c43f50f3cf4f7f552c3dcf9da66b95b5",
+    "sha256": "b30bf31c50c294e0981d2a7cb4c149e9c43f50f3cf4f7f552c3dcf9da66b95b5"
+  },
+  "gnutls": {
+    "version": "3.8.14",
+    "license": "LGPL-2.1-or-later AND GPL-3.0-only",
+    "homepage": "https://gnutls.org/",
+    "source": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/gnutls/blobs/sha256:0f91625c5ac8e6d4542de6eb8b484fa78074dc9b23c01afa7471cd08f2d9791f",
+    "sha256": "0f91625c5ac8e6d4542de6eb8b484fa78074dc9b23c01afa7471cd08f2d9791f"
+  },
+  "jpeg-turbo": {
+    "version": "3.2.2",
+    "license": "IJG AND Zlib AND BSD-3-Clause",
+    "homepage": "https://www.libjpeg-turbo.org/",
+    "source": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/jpeg-turbo/blobs/sha256:547c7e2f314deaf41889c8f331770dc8a988a0e02f00d6f8884face966d0c1c3",
+    "sha256": "547c7e2f314deaf41889c8f331770dc8a988a0e02f00d6f8884face966d0c1c3"
+  },
+  "libidn2": {
+    "version": "2.3.8",
+    "license": "(GPL-2.0-or-later OR LGPL-3.0-or-later) AND (Unicode-TOU AND Unicode-DFS-2016) AND GPL-3.0-or-later AND LGPL-2.1-or-later AND FSFAP-no-warranty-disclaimer",
+    "homepage": "https://www.gnu.org/software/libidn/#libidn2",
+    "source": "https://ftpmirror.gnu.org/libidn/libidn2-2.3.8.tar.gz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/libidn2/blobs/sha256:1eb02bfa40ec00b7ea64d8608fcf2115069d99de5a35eb3e2b3ac444a695ea46",
+    "sha256": "1eb02bfa40ec00b7ea64d8608fcf2115069d99de5a35eb3e2b3ac444a695ea46"
+  },
+  "libpng": {
+    "version": "1.6.59",
+    "license": "libpng-2.0",
+    "homepage": "https://www.libpng.org/pub/png/libpng.html",
+    "source": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libpng/blobs/sha256:6461c4dde6a693b559c531357b32126bd649ab67f53db5a5b70c25a5c12de4f1",
+    "sha256": "6461c4dde6a693b559c531357b32126bd649ab67f53db5a5b70c25a5c12de4f1"
+  },
+  "libslirp": {
+    "version": "4.9.9",
+    "license": "BSD-3-Clause",
+    "homepage": "https://gitlab.freedesktop.org/slirp/libslirp",
+    "source": "https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.9/libslirp-v4.9.9.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libslirp/blobs/sha256:3d43e8dcfde37a344d59125d92ef9edb5e9cdd922691753ff5f3d7d3702af07a",
+    "sha256": "3d43e8dcfde37a344d59125d92ef9edb5e9cdd922691753ff5f3d7d3702af07a"
+  },
+  "libssh": {
+    "version": "0.12.2_1",
+    "license": "LGPL-2.1-or-later",
+    "homepage": "https://www.libssh.org/",
+    "source": "https://www.libssh.org/files/0.12/libssh-0.12.2.tar.xz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libssh/blobs/sha256:69507118740589ed52f4b4328694eeed6a07166527e001f0d43f9c6a86b09d1f",
+    "sha256": "69507118740589ed52f4b4328694eeed6a07166527e001f0d43f9c6a86b09d1f"
+  },
+  "libtasn1": {
+    "version": "4.21.0",
+    "license": "LGPL-2.1-or-later",
+    "homepage": "https://www.gnu.org/software/libtasn1/",
+    "source": "https://ftpmirror.gnu.org/libtasn1/libtasn1-4.21.0.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libtasn1/blobs/sha256:973e0fd7d529808f53fa9ae281020bcbcc750a1dff60e5e5bc37c0da274cca5e",
+    "sha256": "973e0fd7d529808f53fa9ae281020bcbcc750a1dff60e5e5bc37c0da274cca5e"
+  },
+  "libunistring": {
+    "version": "1.5",
+    "license": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+    "homepage": "https://www.gnu.org/software/libunistring/",
+    "source": "https://ftpmirror.gnu.org/libunistring/libunistring-1.5.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libunistring/blobs/sha256:5001abe192babcfaf0f97ad322e2e59958d0d991de3da9f2e941b24924b8a2b8",
+    "sha256": "5001abe192babcfaf0f97ad322e2e59958d0d991de3da9f2e941b24924b8a2b8"
+  },
+  "libusb": {
+    "version": "1.0.30",
+    "license": "LGPL-2.1-or-later",
+    "homepage": "https://libusb.info/",
+    "source": "https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libusb/blobs/sha256:a8d271bd5d9e7065987960caa52a9130d7fe6321ff1bad751499e465d0413e38",
+    "sha256": "a8d271bd5d9e7065987960caa52a9130d7fe6321ff1bad751499e465d0413e38"
+  },
+  "libyaml": {
+    "version": "0.2.7",
+    "license": "MIT",
+    "homepage": "https://github.com/yaml/libyaml",
+    "source": "https://github.com/yaml/libyaml/archive/refs/tags/0.2.7.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/libyaml/blobs/sha256:a31294e0c9b02c3388c5b1b75c81074a1babb3a5c8663e350572012866e7ac54",
+    "sha256": "a31294e0c9b02c3388c5b1b75c81074a1babb3a5c8663e350572012866e7ac54"
+  },
+  "lzo": {
+    "version": "2.10",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://www.oberhumer.com/opensource/lzo/",
+    "source": "https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/lzo/blobs/sha256:6bb0401c41a18fd37071ec9591fe053a808f07552ff7ea22542faa470eb8e589",
+    "sha256": "6bb0401c41a18fd37071ec9591fe053a808f07552ff7ea22542faa470eb8e589"
+  },
+  "ncurses": {
+    "version": "6.6",
+    "license": "X11-distribute-modifications-variant",
+    "homepage": "https://invisible-island.net/ncurses/announce.html",
+    "source": "https://invisible-mirror.net/archives/ncurses/ncurses-6.6.tar.gz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/ncurses/blobs/sha256:3fe0a6d4482023f880e9542af63e9229c6fcd7456b46e88b5d2d4703eb2ec943",
+    "sha256": "3fe0a6d4482023f880e9542af63e9229c6fcd7456b46e88b5d2d4703eb2ec943"
+  },
+  "nettle": {
+    "version": "4.0",
+    "license": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+    "homepage": "https://www.lysator.liu.se/~nisse/nettle/",
+    "source": "https://ftpmirror.gnu.org/nettle/nettle-4.0.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/nettle/blobs/sha256:01050aa13ce3825fc1b81f1a3c5994a165301b9d5223a9fb9015d122bde5ca3e",
+    "sha256": "01050aa13ce3825fc1b81f1a3c5994a165301b9d5223a9fb9015d122bde5ca3e"
+  },
+  "openssl@4": {
+    "version": "4.1.1",
+    "license": "Apache-2.0",
+    "homepage": "https://openssl-library.org",
+    "source": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/openssl/4/blobs/sha256:5113ce59c9aa7434c1bc3fd30e0c6d8d37454e345d1dba5fbe2d0492a88fc8b9",
+    "sha256": "5113ce59c9aa7434c1bc3fd30e0c6d8d37454e345d1dba5fbe2d0492a88fc8b9"
+  },
+  "p11-kit": {
+    "version": "0.26.6",
+    "license": "BSD-3-Clause",
+    "homepage": "https://p11-glue.github.io/p11-glue/p11-kit.html",
+    "source": "https://github.com/p11-glue/p11-kit/releases/download/0.26.6/p11-kit-0.26.6.tar.xz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/p11-kit/blobs/sha256:5d529f086a87a2d2e6dc22b48e43502943cbd900bc2e3350a32b1337078eabb2",
+    "sha256": "5d529f086a87a2d2e6dc22b48e43502943cbd900bc2e3350a32b1337078eabb2"
+  },
+  "pcre2": {
+    "version": "10.50",
+    "license": "BSD-3-Clause",
+    "homepage": "https://www.pcre.org/",
+    "source": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/pcre2/blobs/sha256:5b3afb3d71d965685599d42dbebd99fdef88dcbd21a016589bbdb1bbfec9e6d0",
+    "sha256": "5b3afb3d71d965685599d42dbebd99fdef88dcbd21a016589bbdb1bbfec9e6d0"
+  },
+  "pixman": {
+    "version": "0.46.4",
+    "license": "MIT",
+    "homepage": "https://cairographics.org/",
+    "source": "https://cairographics.org/releases/pixman-0.46.4.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/pixman/blobs/sha256:86f5fc013d2b22bbe41c1c14661287bf8e8e4c3ac95cd05b08b886d24918fe34",
+    "sha256": "86f5fc013d2b22bbe41c1c14661287bf8e8e4c3ac95cd05b08b886d24918fe34"
+  },
+  "qemu": {
+    "version": "11.2.0",
+    "license": "GPL-2.0-only",
+    "homepage": "https://www.qemu.org/",
+    "source": "https://download.qemu.org/qemu-11.2.0.tar.xz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/qemu/blobs/sha256:cbd58aa7589aff5d1427928de8edfe9944f62b688d2b61b619828438847c0059",
+    "sha256": "cbd58aa7589aff5d1427928de8edfe9944f62b688d2b61b619828438847c0059"
+  },
+  "snappy": {
+    "version": "1.3.1",
+    "license": "BSD-3-Clause",
+    "homepage": "https://google.github.io/snappy/",
+    "source": "https://github.com/google/snappy/archive/refs/tags/1.3.1.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/snappy/blobs/sha256:0b5ff66b47727b8af0cc62797ff3bd88632be5a6de6d03786a706114d8883488",
+    "sha256": "0b5ff66b47727b8af0cc62797ff3bd88632be5a6de6d03786a706114d8883488"
+  },
+  "vde": {
+    "version": "2.3.3",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+    "homepage": "https://github.com/virtualsquare/vde-2",
+    "source": "https://github.com/virtualsquare/vde-2/archive/refs/tags/v2.3.3.tar.gz",
+    "cellar": "/opt/homebrew/Cellar",
+    "url": "https://ghcr.io/v2/homebrew/core/vde/blobs/sha256:1e3ffe05a0f354b3909f74d3374fc036156c438147f5ac8dd34a8f747071e9f8",
+    "sha256": "1e3ffe05a0f354b3909f74d3374fc036156c438147f5ac8dd34a8f747071e9f8"
+  },
+  "zstd": {
+    "version": "1.6.0",
+    "license": "(BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT",
+    "homepage": "https://meta.github.io/zstd/",
+    "source": "https://github.com/meta/zstd/archive/refs/tags/v1.6.0.tar.gz",
+    "cellar": ":any",
+    "url": "https://ghcr.io/v2/homebrew/core/zstd/blobs/sha256:7c49194de54641895c5c965446472552d4619e30170eb8fd9d10eef223919730",
+    "sha256": "7c49194de54641895c5c965446472552d4619e30170eb8fd9d10eef223919730"
+  }
+}

@@ -1,0 +1,7 @@
+mitmproxy==12.3.2
+apkutils2==1.0.0
+pyinstaller==6.22.3
+pillow==13.0.0
+lz4==4.4.5
+grpcio==1.86.1
+protobuf==7.37.1

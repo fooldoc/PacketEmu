@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PacketEmu</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="34" height="35" viewBox="0 0 34 35">
+          <path fill="#57eccb" d="M2 9 17 1l15 8-15 8zM2 13l12 6v14L2 26z" />
+          <path fill="#22af9f" d="M18 20l14-7v9l-14 7z" /></svg
+        >PacketEmu
+      </div>
+      <nav id="nav"></nav>
+      <div class="grow"></div>
+      <div id="health"></div>
+      <footer id="bottom"></footer>
+    </aside>
+    <main>
+      <div id="progress"></div>
+      <div id="page"><div class="empty">正在连接本地引擎…</div></div>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="toast" role="status"></div>
+    <script src="icons.js"></script>
+    <script src="catalog.js"></script>
+    <script src="inspector.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

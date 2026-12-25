@@ -1,0 +1,440 @@
+[
+  {
+    "id": "resizable",
+    "name": "Resizable (Experimental)",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "13.5in Freeform",
+    "name": "13.5\" Freeform",
+    "width": 2560,
+    "height": 1440
+  },
+  {
+    "id": "7.6in Foldable",
+    "name": "7.6\" Fold-in with outer display",
+    "width": 1768,
+    "height": 2208
+  },
+  {
+    "id": "8in Foldable",
+    "name": "8\" Fold-out",
+    "width": 2200,
+    "height": 2480
+  },
+  {
+    "id": "6.7in Foldable",
+    "name": "6.7\" Horizontal Fold-in",
+    "width": 1080,
+    "height": 2636
+  },
+  {
+    "id": "7.4in Rollable",
+    "name": "7.4\" Rollable",
+    "width": 1600,
+    "height": 2428
+  },
+  {
+    "id": "2.7in QVGA",
+    "name": "2.7\" QVGA",
+    "width": 240,
+    "height": 320
+  },
+  {
+    "id": "2.7in QVGA slider",
+    "name": "2.7\" QVGA slider",
+    "width": 240,
+    "height": 320
+  },
+  {
+    "id": "3.2in HVGA slider (ADP1)",
+    "name": "3.2\" HVGA slider (ADP1)",
+    "width": 320,
+    "height": 480
+  },
+  {
+    "id": "3.2in QVGA (ADP2)",
+    "name": "3.2\" QVGA (ADP2)",
+    "width": 320,
+    "height": 480
+  },
+  {
+    "id": "3.3in WQVGA",
+    "name": "3.3\" WQVGA",
+    "width": 240,
+    "height": 400
+  },
+  {
+    "id": "3.4in WQVGA",
+    "name": "3.4\" WQVGA",
+    "width": 240,
+    "height": 432
+  },
+  {
+    "id": "3.7in WVGA (Nexus One)",
+    "name": "3.7\" WVGA (Nexus One)",
+    "width": 480,
+    "height": 800
+  },
+  {
+    "id": "3.7 FWVGA slider",
+    "name": "3.7\" FWVGA slider",
+    "width": 480,
+    "height": 854
+  },
+  {
+    "id": "4in WVGA (Nexus S)",
+    "name": "4\" WVGA (Nexus S)",
+    "width": 480,
+    "height": 800
+  },
+  {
+    "id": "4.65in 720p (Galaxy Nexus)",
+    "name": "4.65\" 720p (Galaxy Nexus)",
+    "width": 720,
+    "height": 1280
+  },
+  {
+    "id": "4.7in WXGA",
+    "name": "4.7\" WXGA",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "id": "5.1in WVGA",
+    "name": "5.1\" WVGA",
+    "width": 480,
+    "height": 800
+  },
+  {
+    "id": "5.4in FWVGA",
+    "name": "5.4\" FWVGA",
+    "width": 480,
+    "height": 854
+  },
+  {
+    "id": "7in WSVGA (Tablet)",
+    "name": "7\" WSVGA (Tablet)",
+    "width": 1024,
+    "height": 600
+  },
+  {
+    "id": "10.1in WXGA (Tablet)",
+    "name": "10.1\" WXGA (Tablet)",
+    "width": 1280,
+    "height": 800
+  },
+  {
+    "id": "small_phone",
+    "name": "Small Phone",
+    "width": 720,
+    "height": 1280
+  },
+  {
+    "id": "medium_phone",
+    "name": "Medium Phone",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "foldable_4_3",
+    "name": "Foldable (4:3 inner display)",
+    "width": 2688,
+    "height": 2016
+  },
+  {
+    "id": "foldable_1_1",
+    "name": "Foldable (1:1 inner display)",
+    "width": 2106,
+    "height": 2106
+  },
+  {
+    "id": "small_tablet",
+    "name": "Small Tablet",
+    "width": 1920,
+    "height": 1200
+  },
+  {
+    "id": "medium_tablet",
+    "name": "Medium Tablet",
+    "width": 2560,
+    "height": 1600
+  },
+  {
+    "id": "Nexus One",
+    "name": "Nexus One",
+    "width": 480,
+    "height": 800
+  },
+  {
+    "id": "Nexus S",
+    "name": "Nexus S",
+    "width": 480,
+    "height": 800
+  },
+  {
+    "id": "Galaxy Nexus",
+    "name": "Galaxy Nexus",
+    "width": 720,
+    "height": 1280
+  },
+  {
+    "id": "Nexus 7",
+    "name": "Nexus 7 (2012)",
+    "width": 800,
+    "height": 1280
+  },
+  {
+    "id": "Nexus 4",
+    "name": "Nexus 4",
+    "width": 768,
+    "height": 1280
+  },
+  {
+    "id": "Nexus 10",
+    "name": "Nexus 10",
+    "width": 2560,
+    "height": 1600
+  },
+  {
+    "id": "Nexus 7 2013",
+    "name": "Nexus 7",
+    "width": 1200,
+    "height": 1920
+  },
+  {
+    "id": "Nexus 5",
+    "name": "Nexus 5",
+    "width": 1080,
+    "height": 1920
+  },
+  {
+    "id": "Nexus 6",
+    "name": "Nexus 6",
+    "width": 1440,
+    "height": 2560
+  },
+  {
+    "id": "Nexus 9",
+    "name": "Nexus 9",
+    "width": 2048,
+    "height": 1536
+  },
+  {
+    "id": "Nexus 5X",
+    "name": "Nexus 5X",
+    "width": 1080,
+    "height": 1920
+  },
+  {
+    "id": "Nexus 6P",
+    "name": "Nexus 6P",
+    "width": 1440,
+    "height": 2560
+  },
+  {
+    "id": "pixel_c",
+    "name": "Pixel C",
+    "width": 2560,
+    "height": 1800
+  },
+  {
+    "id": "pixel",
+    "name": "Pixel",
+    "width": 1080,
+    "height": 1920
+  },
+  {
+    "id": "pixel_xl",
+    "name": "Pixel XL",
+    "width": 1440,
+    "height": 2560
+  },
+  {
+    "id": "pixel_2",
+    "name": "Pixel 2",
+    "width": 1080,
+    "height": 1920
+  },
+  {
+    "id": "pixel_2_xl",
+    "name": "Pixel 2 XL",
+    "width": 1440,
+    "height": 2880
+  },
+  {
+    "id": "pixel_3",
+    "name": "Pixel 3",
+    "width": 1080,
+    "height": 2160
+  },
+  {
+    "id": "pixel_3_xl",
+    "name": "Pixel 3 XL",
+    "width": 1440,
+    "height": 2960
+  },
+  {
+    "id": "pixel_3a",
+    "name": "Pixel 3a",
+    "width": 1080,
+    "height": 2220
+  },
+  {
+    "id": "pixel_3a_xl",
+    "name": "Pixel 3a XL",
+    "width": 1080,
+    "height": 2160
+  },
+  {
+    "id": "pixel_4",
+    "name": "Pixel 4",
+    "width": 1080,
+    "height": 2280
+  },
+  {
+    "id": "pixel_4_xl",
+    "name": "Pixel 4 XL",
+    "width": 1440,
+    "height": 3040
+  },
+  {
+    "id": "pixel_4a",
+    "name": "Pixel 4a",
+    "width": 1080,
+    "height": 2340
+  },
+  {
+    "id": "pixel_5",
+    "name": "Pixel 5",
+    "width": 1080,
+    "height": 2340
+  },
+  {
+    "id": "pixel_6",
+    "name": "Pixel 6",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "pixel_6_pro",
+    "name": "Pixel 6 Pro",
+    "width": 1440,
+    "height": 3120
+  },
+  {
+    "id": "pixel_6a",
+    "name": "Pixel 6a",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "pixel_7_pro",
+    "name": "Pixel 7 Pro",
+    "width": 1440,
+    "height": 3120
+  },
+  {
+    "id": "pixel_7",
+    "name": "Pixel 7",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "pixel_fold",
+    "name": "Pixel Fold",
+    "width": 2208,
+    "height": 1840
+  },
+  {
+    "id": "pixel_tablet",
+    "name": "Pixel Tablet",
+    "width": 2560,
+    "height": 1600
+  },
+  {
+    "id": "pixel_7a",
+    "name": "Pixel 7a",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "pixel_8",
+    "name": "Pixel 8",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "pixel_8_pro",
+    "name": "Pixel 8 Pro",
+    "width": 1344,
+    "height": 2992
+  },
+  {
+    "id": "pixel_8a",
+    "name": "Pixel 8a",
+    "width": 1080,
+    "height": 2400
+  },
+  {
+    "id": "pixel_9",
+    "name": "Pixel 9",
+    "width": 1080,
+    "height": 2424
+  },
+  {
+    "id": "pixel_9a",
+    "name": "Pixel 9a",
+    "width": 1080,
+    "height": 2424
+  },
+  {
+    "id": "pixel_9_pro",
+    "name": "Pixel 9 Pro",
+    "width": 1280,
+    "height": 2856
+  },
+  {
+    "id": "pixel_9_pro_xl",
+    "name": "Pixel 9 Pro XL",
+    "width": 1344,
+    "height": 2992
+  },
+  {
+    "id": "pixel_9_pro_fold",
+    "name": "Pixel 9 Pro Fold",
+    "width": 2076,
+    "height": 2152
+  },
+  {
+    "id": "pixel_10",
+    "name": "Pixel 10",
+    "width": 1080,
+    "height": 2424
+  },
+  {
+    "id": "pixel_10a",
+    "name": "Pixel 10a",
+    "width": 1080,
+    "height": 2424
+  },
+  {
+    "id": "pixel_10_pro",
+    "name": "Pixel 10 Pro",
+    "width": 1280,
+    "height": 2856
+  },
+  {
+    "id": "pixel_10_pro_xl",
+    "name": "Pixel 10 Pro XL",
+    "width": 1344,
+    "height": 2992
+  },
+  {
+    "id": "pixel_10_pro_fold",
+    "name": "Pixel 10 Pro Fold",
+    "width": 2076,
+    "height": 2152
+  }
+]
