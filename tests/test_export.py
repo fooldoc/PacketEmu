@@ -1,6 +1,7 @@
 import gzip
 import http.server
 import os
+import pty
 import subprocess
 import tempfile
 import threading
@@ -18,8 +19,13 @@ class Echo(http.server.BaseHTTPRequestHandler):
             self.headers,
             self.rfile.read(int(self.headers.get("Content-Length", 0))),
         )
-        self.send_response(204)
+        compressed = "gzip" in self.headers.get("Accept-Encoding", "")
+        self.send_response(200 if compressed else 204)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.end_headers()
+        if compressed:
+            self.wfile.write(gzip.compress(b'{"ok":true}'))
 
     def log_message(self, *args):
         pass
@@ -81,10 +87,31 @@ class ExportTests(unittest.TestCase):
     def test_text_and_binary(self):
         for data in (
             b"",
+            b"=not-a-command",
             "@'中文' $(printf SHOULD_NOT_RUN)".encode(),
             b"\x00\xff\r\nabc",
         ):
             self.check_echo(self.row(data), data)
+
+    def test_compressed_response_in_terminal(self):
+        row = self.row(b"word=demo")
+        row["request"]["headers"].append(("accept-encoding", "gzip, br, zstd"))
+        cmd = curl_command(row)
+        self.assertNotIn("\n", cmd)
+        self.assertNotIn("gzip, br, zstd", cmd)
+        self.assertIn("--compressed", cmd)
+        # A pipe would mask curl's refusal to write gzip bytes to a terminal.
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        result = subprocess.run(
+            ["/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/sh", "-f", "-c", cmd],
+            stdout=slave, stderr=subprocess.PIPE, timeout=10,
+            env={"NO_PROXY": "*", "no_proxy": "*", "PATH": "/usr/bin:/bin"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.read(master, 1024), b'{"ok":true}')
+        self.assertEqual(self.server.received[2], b"word=demo")
 
     def test_compressed_and_oversize_unchanged(self):
         raw = b'{"id": 12345678901234567890}'

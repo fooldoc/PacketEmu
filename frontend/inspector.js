@@ -2,12 +2,97 @@
 
 // Keep only presentation state here. The bounded recorder owns the actual bodies.
 let flowLayout = 'list',
-  treeDefault = null,
-  revealFlow = false;
-const branchState = new Map(),
-  openRequests = new Map();
+  revealFlow = false,
+  favoritesOnly = false,
+  contentFilter = null,
+  contentTimer;
+const openRequests = new Map();
+const mainTree = { branches: new Map(), expanded: null };
+const flowTree = () => contentFilter?.tree ?? mainTree;
 let visibleIds = new Set(),
   detailGeneration = 0;
+
+const favoriteIds = new Set();
+const isFavorite = (r) => favoriteIds.has(r.id);
+const starMark = (r) => isFavorite(r) ? `<span class="starMark">${ic('star', 12)}</span>` : '';
+function starButton(op, label, active) {
+  const title = op === 'favorite' ? (active ? '取消收藏请求' : '收藏请求') : '只看收藏请求';
+  return btn(
+    op, label, 'star', 'icon starButton', '',
+    `title="${title}" aria-label="${title}" aria-pressed="${!!active}"`,
+  );
+}
+
+function setContentQuery(value) {
+  clearTimeout(contentTimer);
+  if (value === (contentFilter?.query ?? '')) return;
+  contentFilter = value ? {
+    query: value, hits: new WeakMap(), find: new WeakMap(),
+    tree: { branches: new Map(), expanded: true },
+  } : null;
+  renderRows();
+  if (!value) detailPane();
+}
+function bindContentSearch() {
+  const input = $('#qcontent');
+  input.maxLength = 512;
+  input.title = '搜索当前记录的请求和响应正文、Headers、URL 参数，按 Esc 清空';
+  const change = () => {
+    clearTimeout(contentTimer);
+    if (!input.value) setContentQuery('');
+    else contentTimer = setTimeout(() => setContentQuery(input.value), 180);
+  };
+  input.oninput = (event) => {
+    if (!event.isComposing) change();
+  };
+  input.oncompositionend = change;
+  input.onkeydown = (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') input.value = '';
+    else if (event.key !== 'Enter') return;
+    event.preventDefault();
+    setContentQuery(input.value);
+  };
+}
+
+// Each update replaces its summary object. Cache both hits and misses against
+// that object, so only new or changed rows need another pass through the worker.
+async function searchContent(filter, batch) {
+  filter.busy = true;
+  try {
+    const result = await rpc('searchContent', { query: filter.query, ids: batch.map((r) => r.id) });
+    if (filter !== contentFilter) return;
+    for (const r of batch) filter.hits.set(r, result[r.id] ?? null);
+  } catch (err) {
+    if (filter !== contentFilter) return;
+    if ($('#qcontent')) $('#qcontent').value = '';
+    setContentQuery('');
+    toast(err.message, true);
+    return;
+  } finally {
+    filter.busy = false;
+  }
+  renderRows();
+}
+function hitPreview(row, compact = false) {
+  const hit = contentFilter?.hits.get(row);
+  if (!hit) return '';
+  const label = hit.part === 'params' ? '参数' :
+    (hit.side === 'request' ? '请求' : '响应') + (hit.part === 'headers' ? '头' : '');
+  const preview = `<mark>${e(hit.match)}</mark>`;
+  return `<span class="clip hitPreview">${label} · ${compact ? preview : e(hit.before) + preview + e(hit.after)}</span>`;
+}
+function revealContentHit() {
+  if (!current || !contentFilter) return false;
+  const hit = contentFilter.hits.get((pausedRows ?? rows).get(current.id));
+  const state = requestState(current.id);
+  if (!hit || contentFilter.find.has(state)) return false;
+  tab = hit.side;
+  contentTab = hit.part;
+  if (hit.part === 'raw' && format(current[tab]?.body || '').includes(hit.match)) contentTab = 'pretty';
+  contentFilter.find.set(state, { query: contentFilter.query, index: 0, count: 0 });
+  return true;
+}
 
 function splitEndpoint(row) {
   const match = /^(https?):\/\/([^/?#]+)([^?#]*)/i.exec(row.url || '');
@@ -58,8 +143,9 @@ function flattenEndpoints(nodes, result = []) {
       result.push({ row: n.items[0], label: n.label, depth: n.depth });
       continue;
     }
-    if (revealFlow && n.active) branchState.set(n.key, true);
-    const expanded = branchState.get(n.key) ?? treeDefault ?? !!n.children;
+    const tree = flowTree();
+    if (revealFlow && n.active) tree.branches.set(n.key, true);
+    const expanded = tree.branches.get(n.key) ?? tree.expanded ?? !!n.children;
     result.push({ ...n, expanded });
     if (!expanded) continue;
     if (n.children) flattenEndpoints(n.children, result);
@@ -73,10 +159,10 @@ function treeLine(n) {
     const r = n.row,
       error = r.phase === 'error';
     const param = querySuffix(r);
-    const label = n.instance ? clock(r.ts) + ' · ' + r.source + (param ? '  ' + param : '') : n.label + param;
+    const label = n.instance ? clock(r.ts) + ' · ' + iosSourceLabel(r.source) + (param ? '  ' + param : '') : n.label + param;
     const status =
       r.status || (error ? '失败' : r.phase === 'tunnel' ? '直通' : r.phase === 'pending' ? '…' : '—');
-    const html = `<b class="mono ${methodStyle(r.method)}">${e(r.method)}</b><span class="clip grow">${e(label)}</span>
+    const html = `${starMark(r)}<b class="mono ${methodStyle(r.method)}">${e(r.method)}</b><span class="clip grow">${e(label)}</span>${hitPreview(r, true)}
       <span class="code ${error || r.status >= 400 ? 'bad' : r.status ? 'mint' : ''}">${e(status)}</span>
       <span class="latency">${r.duration == null ? '—' : e(r.duration) + ' ms'}</span>`;
     return btn(
@@ -421,7 +507,8 @@ class DetailMatches {
   }
 }
 function findState() {
-  return (requestState(current.id).find ??= { query: '', index: 0, count: 0 });
+  const state = requestState(current.id);
+  return contentFilter?.find.get(state) ?? (state.find ??= { query: '', index: 0, count: 0 });
 }
 function findToolbar() {
   return `<div id="findBar" class="row" hidden>

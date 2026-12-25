@@ -6,8 +6,8 @@
 <key>CFBundleExecutable</key><string>PacketEmu</string>
 <key>CFBundleIdentifier</key><string>com.fooldoc.PacketEmu</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>15</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
+<key>CFBundleVersion</key><string>19</string>
+<key>CFBundleShortVersionString</key><string>0.5.3</string>
 <key>CFBundleIconFile</key><string>PacketEmu</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>

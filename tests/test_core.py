@@ -22,6 +22,31 @@ from packetemu import sdk, vm, android, capture, packets, recorder, common
 
 
 class EngineTests(unittest.TestCase):
+    def test_search_content_returns_only_retained_hits_and_locations(self):
+        history = capture.History()
+        row = dict(
+            id="a", method="POST", url="https://test.invalid/v1?q=%E6%B5%8B%E8%AF%95",
+            request=dict(body="one", headers=[["X-Demo", "value"]], wire="not-searchable"),
+            response=dict(body="z" * 9000 + "<tag>[A].*", headers=[["Date", "today"]]),
+        )
+        history.add(row)
+        history.add(dict(row, id="b", response={}))
+        for query, side, part in [
+            ("测试", "request", "params"), ("ONE", "request", "raw"),
+            ("x-demo", "request", "headers"), ("today", "response", "headers"),
+            ("<tag>[a].*", "response", "raw"),
+        ]:
+            results = history.search(query, ["a", "removed"])
+            self.assertEqual(list(results), ["a"])
+            hit = results["a"]
+            self.assertEqual((hit["side"], hit["part"]), (side, part))
+            self.assertEqual(hit["match"].lower(), query.lower())
+            self.assertLessEqual(len(hit["before"]), 12)
+        self.assertFalse(history.search("not-searchable", ["a"]))
+        self.assertFalse(history.search("today", ["b"]))
+        history.add(dict(row, response={}))
+        self.assertFalse(history.search("today", ["a"]))
+
     def test_worker_owns_protocol_stdin(self):
         # ADB forwards stdin by default. A child trying to drain it must see EOF.
         program = """

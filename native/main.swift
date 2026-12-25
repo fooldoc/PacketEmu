@@ -245,8 +245,14 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKSc
       receive(["id": i, "value": true])
     case "pick":
       let picker = NSOpenPanel()
-      let endings = p["kind"] as? String == "apk" ? ["apk"] : ["pcap", "pcapng", "cap"]
-      picker.allowedContentTypes = endings.compactMap { UTType(filenameExtension: $0) }
+      let kind = p["kind"] as? String
+      if kind == "ios" || kind == "xcode" {
+        picker.allowedContentTypes = [.applicationBundle]
+        picker.message = kind == "ios" ? "选择为 iOS Simulator 编译的 .app" : "选择 Xcode.app"
+      } else {
+        let endings = kind == "apk" ? ["apk"] : ["pcap", "pcapng", "cap"]
+        picker.allowedContentTypes = endings.compactMap { UTType(filenameExtension: $0) }
+      }
       picker.canChooseDirectories = false
       picker.allowsMultipleSelection = false
       picker.beginSheetModal(for: window) { result in

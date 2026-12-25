@@ -1,6 +1,7 @@
 # Local tools
 .DS_Store
 .idea/
+*.iml
 .vscode/
 .venv/
 __pycache__/

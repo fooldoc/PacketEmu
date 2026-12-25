@@ -6,20 +6,29 @@ import sys
 import socket
 import json
 import threading
+import subprocess
 import shutil
 from pathlib import Path
 from .common import ROOT, AVD, event, note, send, save_json, read_json
-from . import sdk, android, vm
+from . import sdk, android, vm, rules, ios, pac
 from .capture import History, Proxy, CA
 from .export import curl_command, detail
 from .packets import Packets, interfaces
 
+SYSTEM_SOURCE = "系统代理 · Mac 与模拟器"
 PREFS = ROOT / "preferences.json"
 DEFAULTS = dict(port=8899, socks=0, auto=True)
 
 
 class Service:
     def __init__(self):
+        self.ios = ios.Simulator()
+        self.routing = pac.Routing()
+        if self.routing.info:
+            try:
+                self.routing.stop()
+            except Exception as exc:
+                note("自动代理仍需还原 · " + str(exc))
         self.history = History()
         self.proxy = Proxy(self.history)
         self.raw = Packets(self.history)
@@ -41,13 +50,7 @@ class Service:
             state = self.proxy.start(self.settings["port"], self.settings["socks"])
             if name:
                 d = self.device(name)
-                if name not in self.routes or not self.routes[name].state()["active"]:
-                    child = Proxy(self.history, name)
-                    with socket.socket() as sock:
-                        sock.bind(("127.0.0.1", 0))
-                        port = sock.getsockname()[1]
-                    child.start(port)
-                    self.routes[name] = child
+                self.source_proxy(name)
                 try:
                     d.route(self.routes[name].port)
                 except Exception:
@@ -55,8 +58,67 @@ class Service:
                     raise
             return state
 
+    def source_proxy(self, source):
+        if source not in self.routes or not self.routes[source].state()["active"]:
+            child = Proxy(self.history, source)
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            child.start(port)
+            self.routes[source] = child
+        return self.routes[source]
+
+    def start_route(self, p, global_capture=False):
+        if p.get("confirmed") is not True:
+            raise ValueError("请确认系统代理变更")
+        with self.lock:
+            if self.routing.info:
+                raise ValueError("请先还原已启用的系统代理")
+            self.proxy_start()
+            child = self.source_proxy(SYSTEM_SOURCE)
+            try:
+                route = self.routing.start(p.get("id", ""), p.get("service"), p.get("hosts", ""),
+                                           child.port, global_capture=global_capture)
+            except Exception:
+                if not self.routing.info:
+                    self.routes.pop(SYSTEM_SOURCE).stop()
+                raise
+            # If either proxy dies, the system must not keep using its dead port.
+            threading.Thread(target=self.watch_route, args=(self.proxy.worker, child, child.worker,
+                             self.routing.session), daemon=True).start()
+            return route
+
+    def watch_route(self, main, child, worker, session):
+        while main.poll() is None and session.poll() is None:
+            try:
+                worker.wait(timeout=1)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+        with self.lock:
+            if child is self.routes.get(SYSTEM_SOURCE) and self.routing.info:
+                try:
+                    self.stop_route()
+                    event("systemRoute", None)
+                    event("notice", "代理进程已退出，已还原系统代理")
+                except Exception as exc:
+                    event("notice", "系统代理还原失败 · " + str(exc))
+
+    def stop_route(self):
+        with self.lock:
+            self.routing.stop()
+            child = self.routes.pop(SYSTEM_SOURCE, None)
+            if child:
+                child.stop()
+
     def proxy_stop(self):
         with self.lock:
+            try:
+                self.routing.stop()
+            except Exception as exc:
+                if not self.stopping:
+                    raise
+                note("自动代理仍需还原 · " + str(exc))
             for d in list(self.devices.values()):
                 if d.routed:
                     try:
@@ -98,6 +160,9 @@ class Service:
                 missing=sdk.components(),
                 devices=self.dispatch("scan", {}),
                 settings=self.settings,
+                rules=rules.load(),
+                iosAvailable=bool(self.ios.developer),
+                iosRoute=self.routing.status(),
                 proxy=self.proxy.state(),
                 raw=self.raw.state(),
                 interfaces=interfaces(),
@@ -125,6 +190,47 @@ class Service:
                         d.restoring = True
                         threading.Thread(target=self.restore, args=(d,), daemon=True).start()
             return rows
+        if action == "globalCapture":
+            if p.get("enabled") is True:
+                return self.start_route(p, global_capture=True)
+            if p.get("enabled") is False:
+                self.stop_route()
+                return
+            raise ValueError("请选择是否开启全局抓包")
+        if action.startswith("ios"):
+            source = "iOS · " + p.get("id", "")
+            if action == "iosServices":
+                return [{k: s[k] for k in ("id", "name", "primary")} for s in pac.services()]
+            if action == "iosDisconnect":
+                return self.stop_route()
+            if action in ("iosProxy", "iosProbe", "iosRoute"):
+                if self.ios.dispatch("iosDevice", p)["state"] != "Booted":
+                    raise ValueError("请先启动模拟器")
+                if action == "iosRoute":
+                    return self.start_route(p)
+                with self.lock:
+                    self.proxy_start()
+                    if action == "iosProbe" and p.get("system"):
+                        if not self.routing.info or not self.routing.server:
+                            raise ValueError("请先启用系统代理")
+                        port = 0  # Exercise the system PAC, never force the proxy in this test.
+                    else:
+                        port = self.source_proxy(source).port
+                if action == "iosProbe":
+                    return self.ios.probe(p["id"], port, p.get("secure", False))
+                return port
+            if action == "iosTrust":
+                self.proxy_start()
+            if action in ("iosShutdown", "iosDelete"):
+                with self.lock:
+                    if self.routing.info and self.routing.info["id"] == p["id"]:
+                        self.stop_route()
+            result = self.ios.dispatch(action, p)
+            if action in ("iosShutdown", "iosDelete"):
+                with self.lock:
+                    if source in self.routes:
+                        self.routes.pop(source).stop()
+            return result
         if action == "settings":
             if self.proxy.state()["active"]:
                 raise RuntimeError("修改端口前请先停止代理")
@@ -224,6 +330,21 @@ class Service:
             return self.proxy_stop()
         if action == "clear":
             return self.history.clear()
+        if action == "searchContent":
+            return self.history.search(p["query"], p["ids"])
+        if action == "saveRules":
+            with self.lock:
+                return rules.save(p["config"])
+        if action == "resumeBreak":
+            rules.validate_edit(p.get("edit", {}))
+            with self.lock:
+                proxies = [self.proxy, *self.routes.values()]
+            if not any(proxy.resume(p) for proxy in proxies):
+                raise ValueError("该断点已结束")
+            return True
+        if action == "repeat":
+            source = self.history.get(p["id"]).get("source")
+            return self.routes.get(source, self.proxy).repeat(p["id"])
         if action == "detail":
             return detail(self.history.get(p["id"]))
         if action == "curl":
@@ -279,6 +400,11 @@ class Service:
     def close(self):
         self.stopping = True
         sdk.install_cancel.set()
+        # Restore Mac networking before lengthy guest shutdowns.
+        try:
+            self.stop_route()
+        except Exception as exc:
+            note("系统代理将在退出前重试还原 · " + str(exc))
         self.stop_raw()
         started = [
             d for d in list(self.devices.values()) if d.proc is not None and d.proc.poll() is None

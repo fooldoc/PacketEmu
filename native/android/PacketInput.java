@@ -96,6 +96,9 @@ public final class PacketInput {
         clipboard(service,"setPrimaryClip",clip);
         try {
             key(279,0); // KEYCODE_PASTE
+            // WebView reads the clip asynchronously after Android acknowledges the
+            // key. Keep this device's input queue ordered until that read finishes.
+            Thread.sleep(150);
         } finally {
             // Never overwrite a newer copy made by the user or the application.
             Object current = clipboard(service,"getPrimaryClip",null);

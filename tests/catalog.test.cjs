@@ -31,7 +31,7 @@ function environment() {
     setInterval: noop,
   });
   const run = (code) => vm.runInContext(code, ctx);
-  for (const name of ['icons.js', 'catalog.js', 'inspector.js', 'replay.js', 'app.js']) {
+  for (const name of ['icons.js', 'catalog.js', 'inspector.js', 'replay.js', 'debug.js', 'ios.js', 'app.js']) {
     run(fs.readFileSync(path.join(__dirname, '..', 'frontend', name), 'utf-8'));
   }
   return { run, requests, field, timers, receive: ctx.window.receive };
@@ -271,6 +271,54 @@ test('tab switching preserves separate request and response folds, filters and s
   assert.equal(run('rows.size'), 100);
 });
 
+test('content hits filter list and tree, reveal details, ignore stale searches and scan updates only', async () => {
+  const { run, requests, receive, field } = captureFixture();
+  const hit = { side: 'response', part: 'raw', before: '<tag>', match: 'ok', after: ':true' };
+  run("page='capture';setContentQuery('old')");
+  const old = requests.at(-1).id;
+  run("setContentQuery('ok')");
+  assert.equal(requests.at(-1).action, 'searchContent');
+  assert.equal(requests.at(-1).p.ids.length, 100);
+  receive({ id: requests.at(-1).id, value: { 0: hit, 1: hit } });
+  receive({ id: old, value: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(field('#records').innerHTML, /&lt;tag&gt;<mark>ok<\/mark>/);
+  assert.equal(run('visibleIds.size'), 2);
+  run("origin='Phone_A';flowLayout='tree';renderRows()");
+  assert.equal(run('visibleIds.size'), 1);
+  assert.match(field('#records').innerHTML, /响应 · <mark>ok<\/mark>/);
+  const select = run("action('row','0')");
+  receive({ id: requests.at(-1).id, value: run("rows.get('0')") });
+  await select;
+  assert.match(field('#detail').innerHTML, /id="activeMatch">ok/);
+  const changed = { ...run("rows.get('1')"), response: { body: 'changed' } };
+  receive({ event: 'rows', data: { items: [changed], remove: [] } });
+  assert.deepEqual([...requests.at(-1).p.ids], ['1']);
+  receive({ id: requests.at(-1).id, value: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  run("origin='';renderRows()");
+  assert.equal(run('visibleIds.size'), 1);
+  run("setContentQuery('')");
+  assert.equal(run('visibleIds.size'), 100);
+  assert.equal(field('#detailQuery').value, '');
+});
+
+test('favorite tracks only one row, even for identical requests, and expires with it', async () => {
+  const { run, field, receive } = captureFixture();
+  run(`current=rows.get('0');focusId='0';rows.set('1',{...current,id:'1'});
+    const filterButton={setAttribute() {}}; detailPane()`);
+  await run("action('favorite')");
+  await run("action('favoritesOnly','',filterButton)");
+  assert.equal(run('visibleIds.size'), 1);
+  assert.match(field('#detail').innerHTML, /取消收藏请求/);
+  await run("action('favorite')");
+  assert.equal(run('visibleIds.size'), 0);
+  assert.equal(run('current'), null);
+  await run("action('favorite','1')");
+  receive({ event: 'rows', data: { items: [], remove: ['1'] } });
+  assert.equal(run('favoriteIds.size'), 0);
+});
+
 test('copy cURL exports the selected original request from a response and never calls replay', async () => {
   const { run, requests, receive } = captureFixture();
   const promise = run("current=rows.get('0');current.request={headers:[]};tab='response';action('copyCurl')");
@@ -459,4 +507,121 @@ test('header editor preserves literal plus, repeated headers and protected heade
   for (const key of ['Cookie', 'Authorization', 'Content-Length', 'bad name'])
     assert.throws(() => run(`wireHeaders([{key:'${key}',value:'x'}])`));
   assert.throws(() => run("wireHeaders([{key:'X-Test',value:'x\\r\\nY: z'}])"));
+});
+
+test('right-click rule draft keeps the selected URL fields, status and text and distinguishes binary previews', () => {
+  const { run } = captureFixture();
+  const draft = run(`ruleDraft({method:'POST',url:'https://example.test:8443/v1/a%2Fb?a=1&a=2',
+    status:202,response:{headers:[['Content-Type','text/plain']],body:'demo'}})`);
+  assert.deepEqual({ ...draft.from }, {
+    scheme:'https',host:'example.test',port:'8443',path:'/v1/a%2Fb',query:'a=1&a=2',
+  });
+  assert.equal(draft.body, 'demo');
+  assert.equal(draft.status, 202);
+  assert.equal(draft.mime, 'text/plain');
+  assert.equal(run("ruleDraft({url:'https://example.test',response:{encoding:'base64',body:'AAE='}}).body"), 'AAE=');
+  const json = '{"id":9007199254740999,"n":[{},true],"id":"x,y"}';
+  const pretty = '{\n  "id": 9007199254740999,\n  "n": [\n    {},\n    true\n  ],\n  "id": "x,y"\n}';
+  for (const side of ['request','response']) {
+    assert.equal(run(`ruleDraft({url:'https://example.test',${side}:{body:'${json}'}}).body`), pretty);
+  }
+  assert.equal(run("ruleDraft({url:'https://example.test',response:{body:'abc',truncated:true}}).truncated"), true);
+});
+
+test('reload dispatches repeat for the context row, does not clear the list', async () => {
+  const { run, requests, receive } = captureFixture();
+  const request = run("current=rows.get('0'); action('repeat','4')");
+  assert.equal(requests.at(-1).action, 'repeat');
+  assert.equal(requests.at(-1).p.id, '4');
+  receive({id:requests.at(-1).id,value:200});
+  await request;
+  assert.equal(run('rows.size'), 100);
+  assert.equal(run('current.id'), '0');
+});
+
+test('iOS runtime tab is independent of the Android catalog and offers compatible devices', async () => {
+  const { run, requests, receive, field } = captureFixture();
+  run("page='images';selectLibrary('ios');market()");
+  assert.equal(requests.at(-1).action, 'iosList');
+  receive({id:requests.at(-1).id,value:{developer:'Xcode.app',devices:[],
+    runtimes:[{id:'rt',name:'iOS 26.5',types:[{id:'model',name:'iPhone'}]}]}});
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(field('#iosList').innerHTML, /iOS 26.5/);
+  assert.match(field('#iosList').innerHTML, /iosNew/);
+  assert.doesNotMatch(field('#iosList').innerHTML, /Android/);
+});
+
+test('clean launch, switching Android libraries and opening components never request downloads', async () => {
+  const { run, receive, requests, field } = environment();
+  receive({id:requests[0].id,value:{devices:[],sdk:{qemu:true},missing:['platform-tools'],images:[],
+    googleImages:[],iosAvailable:true,settings:{},raw:{},proxy:{}}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(field('#page').innerHTML,/只使用网络抓包/);
+  assert.equal(run('engineTab'), '');
+  await run("action('go','images')");
+  assert.equal((field('#page').innerHTML.match(/data-action="chooseEngine"/g) || []).length,3);
+  await run("action('chooseEngine','google')");
+  await run("action('engineTab','qemu')");
+  field('#modal').showModal = () => {};
+  await run("action('repair')");
+  assert.deepEqual(requests.map(x=>x.action),['state']);
+  await run("action('engineTab','ios')");
+  assert.deepEqual(requests.map(x=>x.action),['state','iosList']);
+});
+
+test('cloning starts unchecked and one boot action targets one exact device', async () => {
+  const { run, requests, field } = environment();
+  field('#modal').showModal = () => {};
+  run(`const image='system-images;android-33;default;arm64-v8a';
+    devices=['Pixel_1','Pixel_13'].map(name=>({name,engine:'google',key:image,model:'pixel_4',api:33}));
+    models=[{id:'pixel_4',name:'Pixel 4'}];
+    env={sdk:{emulator:true},missing:[],images:[],googleImages:[image],settings:{auto:true}};`);
+  field('#model').value = '';
+  await run("createDialog(dev('Pixel_13'))");
+  assert.match(field('#modal').innerHTML,/id="bootnow"\s*>/);
+  run("action('boot','Pixel_1'); action('boot','Pixel_1')");
+  assert.deepEqual(requests.filter(x=>x.action==='boot').map(x=>x.p.name),['Pixel_1']);
+  assert.equal(run("busy.Pixel_13"), undefined);
+  assert.equal(run("busy.Pixel_1"), '启动中');
+});
+
+test('deletion confirms once without typing and targets the displayed device', async () => {
+  for (const ios of [false, true]) {
+    const { run, field, requests } = environment();
+    const modal = field('#modal');
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => { modal.open = false; };
+    run(`devices = [{name:'Pixel_1', deviceId:'original'}];
+      iosInfo.devices = [{id:'A',name:'Demo',state:'Shutdown'}, {id:'B',name:'Demo',state:'Shutdown'}];
+      renderIOS = () => {};`);
+    const open = ios ? "action('iosDelete','B')" : "action('deleteDevice','Pixel_1')";
+    await run(open);
+    assert.match(modal.innerHTML, ios ? /删除设备 Demo/ : /删除设备 Pixel_1/);
+    assert.match(modal.innerHTML, /确定删除/);
+    assert.doesNotMatch(modal.innerHTML, /<input|disabled/);
+    await run("action('dismiss')");
+    assert.equal(requests.length, 1);
+    await run(open);
+    run("action('submit', '', document.querySelector('#modal [data-action=\"submit\"]'))");
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].action, ios ? 'iosDelete' : 'deleteDevice');
+    assert.deepEqual({ ...requests[1].p }, ios ? {id:'B',name:'Demo'} : {name:'Pixel_1',deviceId:'original'});
+  }
+});
+
+test('global capture switch needs no host or iOS device and selects the system stream', async () => {
+  const { run, receive, requests } = environment();
+  run("env={}; page='devices'; var switchInput = {checked:true,dataset:{globalCapture:''}}");
+  const start = run("changeGlobalCapture(switchInput)");
+  assert.equal(requests.at(-1).action, 'globalCapture');
+  assert.deepEqual({...requests.at(-1).p}, {enabled:true,confirmed:true});
+  receive({id:requests.at(-1).id,value:{global:true,name:'Wi-Fi',hosts:[]}});
+  await start;
+  assert.equal(run('origin'), '系统代理 · Mac 与模拟器');
+  assert.match(run('globalSwitch()'),/checked/);
+  const stop = run("switchInput.checked=false; changeGlobalCapture(switchInput)");
+  receive({id:requests.at(-1).id,value:null});
+  await stop;
+  assert.equal(run('origin'), '');
+  assert.doesNotMatch(run('globalSwitch()'),/checked/);
 });

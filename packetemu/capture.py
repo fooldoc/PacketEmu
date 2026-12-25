@@ -7,7 +7,8 @@ import ssl
 import subprocess
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
+from .export import original, unavailable
 from .common import CERT, ROOT, event, note, self_cmd
 
 CA = CERT / "mitmproxy-ca-cert.pem"
@@ -21,6 +22,20 @@ TRANSPORT = {
     "content-encoding",
     "proxy-connection",
 }
+
+
+def content_fields(row):
+    # Search only representations the inspector can display, never the wire copy.
+    for side in ("request", "response"):
+        message = row.get(side) or {}
+        yield side, "raw", message.get("body", "")
+        for name, value in message.get("headers", []):
+            yield side, "headers", name
+            yield side, "headers", value
+    query = row.get("url", "").partition("#")[0].partition("?")[2]
+    for name, value in parse_qsl(query, keep_blank_values=True):
+        yield "request", "params", name
+        yield "request", "params", value
 
 
 class History:
@@ -72,6 +87,37 @@ class History:
                 raise ValueError("该记录已清除")
             return self.rows[idx][0]
 
+    def search(self, query, ids):
+        if not query or len(query) > 512:
+            raise ValueError("请输入 1 到 512 个字符")
+        needle = query.lower()
+        # Do not hold up recording or eviction while scanning retained previews.
+        with self.lock:
+            snapshot = [self.rows[key][0] for key in ids if key in self.rows]
+        results = {}
+        for row in snapshot:
+            for side, part, text in content_fields(row):
+                lower = text.lower()
+                start = lower.find(needle)
+                if start < 0:
+                    continue
+                end = start + len(query)
+                # Unicode lowercasing can expand characters, shifting offsets.
+                if len(lower) != len(text) or len(needle) != len(query):
+                    match = re.search(re.escape(query), text, re.IGNORECASE)
+                    if not match:
+                        continue
+                    start, end = match.span()
+                results[row["id"]] = dict(
+                    side=side,
+                    part=part,
+                    before=text[max(0, start - 12):start],
+                    match=text[start:end],
+                    after=text[end:end + 24],
+                )
+                break
+        return results
+
 
 class Proxy:
     def __init__(self, history, source="Mac"):
@@ -81,6 +127,7 @@ class Proxy:
         self.worker = None
         self.port = 0
         self.socks = 0
+        self.breaks = {}
 
     def state(self):
         active = self.worker is not None and self.worker.poll() is None
@@ -105,7 +152,7 @@ class Proxy:
                 proc = subprocess.Popen(
                     self_cmd("--capture") + [str(port), str(socks)]
                     + (["--guest"] if self.source != "Mac" else []),
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=log,
                 )
@@ -118,10 +165,22 @@ class Proxy:
                         obj = json.loads(raw)
                         if obj.get("ready"):
                             ready.set()
+                        elif "breakpoint" in obj:
+                            item = dict(obj["breakpoint"], source=self.source)
+                            self.breaks[item["token"]] = proc
+                            event("breakpoint", item)
+                        elif "resolved" in obj:
+                            self.breaks.pop(obj["resolved"], None)
+                            event("resolved", obj["resolved"])
                         elif "id" in obj:
                             self.history.add({**obj, "source": self.source})
                     except (ValueError, TypeError):
                         continue
+                for token, owner in self.breaks.copy().items():
+                    if owner is proc:
+                        self.breaks.pop(token, None)
+                        event("resolved", token)
+                proc.stdin.close()
                 proc.stdout.close()
                 proc.wait()
                 ready.set()
@@ -148,10 +207,31 @@ class Proxy:
             self.worker = None
             return self.state()
 
+    def resume(self, decision):
+        with self.lock:
+            proc = self.breaks.get(decision["token"])
+            if not proc or proc is not self.worker or proc.poll() is not None:
+                return False
+            proc.stdin.write((json.dumps(decision) + "\n").encode())
+            proc.stdin.flush()
+            return True
+
+    def repeat(self, idx):
+        row = self.history.get(idx)
+        if reason := unavailable(row):
+            raise ValueError(reason)
+        req = row["request"]
+        return self._send(row, row["method"], row["url"], req["headers"], original(req), True)
+
     def replay(self, idx, method, url, headers, body):
+        row = self.history.get(idx)
+        if row.get("request", {}).get("truncated") or row.get("request", {}).get("encoding") == "base64":
+            raise ValueError("仅支持完整的文本请求")
+        return self._send(row, method, url, headers, body.encode(), False)
+
+    def _send(self, old, method, url, headers, payload, repeat):
         if not self.state()["active"]:
             raise ValueError("请先启动代理")
-        old = self.history.get(idx)
         src, dst = urlsplit(old["url"]), urlsplit(url)
         if (
             (src.scheme, src.hostname, src.port) != (dst.scheme, dst.hostname, dst.port)
@@ -169,15 +249,11 @@ class Proxy:
             "DELETE",
         ]:
             raise ValueError("不支持此协议或方法")
-        if (
-            old.get("request", {}).get("truncated")
-            or old.get("request", {}).get("encoding") == "base64"
-        ):
-            raise ValueError("仅支持完整的文本请求")
         # Repeated request fields carry order. Do not collapse them into a dict.
         clean = []
+        omit = (TRANSPORT | PRIVATE) - ({"content-encoding"} if repeat else set())
         for key, value in headers:
-            if key.lower() not in TRANSPORT | PRIVATE and not key.startswith(":"):
+            if key.lower() not in omit and not key.startswith(":"):
                 if not re.fullmatch(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+", key) or re.search(
                     r"[\r\n\0]", value
                 ):
@@ -186,14 +262,13 @@ class Proxy:
         path = (dst.path or "/") + ("?" + dst.query if dst.query else "")
         if dst.scheme == "https":
             conn = http.client.HTTPSConnection(
-                "127.0.0.1", self.port, context=ssl.create_default_context(cafile=str(CA)), timeout=30
+                "127.0.0.1", self.port, context=ssl.create_default_context(cafile=str(CA)), timeout=130
             )
             conn.set_tunnel(dst.hostname, dst.port or 443)
         else:
-            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=130)
             path = dst.scheme + "://" + dst.netloc + path
         try:
-            payload = body.encode("utf-8")
             conn.putrequest(method, path, skip_host=True)
             conn.putheader("Host", dst.netloc)
             for key, value in clean:

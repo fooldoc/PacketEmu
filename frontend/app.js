@@ -57,13 +57,13 @@ let rows = new Map(),
   pausedRows = null,
   source = 'proxy',
   selected = '',
-  busy = {},
+  busy = Object.create(null),
   history = [],
   pending = new Map();
 let opCallback = null,
   scanRunning = false;
 let engineTab = 'qemu';
-const engineNames = { qemu: '独立 QEMU', google: 'Android Emulator' };
+const engineNames = { qemu: '独立 QEMU', google: 'Android Emulator', ios: 'iOS Simulator' };
 const libraryFilters = new Map();
 function selectLibrary(engine) {
   if (engine === engineTab) return;
@@ -135,12 +135,14 @@ window.receive = (m) => {
     return;
   }
   const d = m.data;
+  if (m.event === 'breakpoint' || m.event === 'resolved') return breakpointEvent(d, m.event === 'resolved');
   if (m.event === 'rows') {
     for (const k of d.remove) {
       rows.delete(k);
+      favoriteIds.delete(k);
       openRequests.delete(k);
     }
-    if (d.remove.length && branchState.size > 5000) branchState.clear();
+    if (d.remove.length && flowTree().branches.size > 5000) flowTree().branches.clear();
     for (const row of d.items) rows.set(row.id, row);
     if (page === 'capture' && !pausedRows) {
       renderRows();
@@ -150,8 +152,14 @@ window.receive = (m) => {
     $('#progress').innerHTML = d
       ? `<div class="banner"><div class="row"><b>${e(d.phase)}</b><span class="grow clip">${e(d.label)}</span><small>${d.total > 1 ? size(d.done) + ' / ' + size(d.total) : ''}</small>${ib('cancelDownload', '暂停下载', 'pause')}</div><div class="bar"><b style="width:${d.total ? (100 * d.done) / d.total : 5}%"></b></div></div>`
       : '';
+  } else if (m.event === 'systemRoute') {
+    env.iosRoute = d;
+    if (!d && origin === systemSource) origin = '';
+    if ($('#modal').open && $('#iosTestStatus')) closeModal();
+    if (page === 'capture') capture();
   } else if (m.event === 'proxy' || m.event === 'raw') {
     env[m.event] = d;
+    if (m.event === 'proxy' && !d.active) iosPorts.clear();
     nav();
     if (page === 'capture') capture();
   } else if (m.event === 'log') log(d);
@@ -161,9 +169,14 @@ window.addEventListener('unhandledrejection', (a) => toast(a.reason?.message || 
 function modal(title, body, button, cb, wide = false, extra = '') {
   const el = $('#modal');
   opCallback = cb;
+  el.scrollTop = 0;
   el.className = wide ? 'wide' : '';
   el.innerHTML = `<div class="row between"><h2>${e(title)}</h2>${ib('dismiss', '关闭', 'x')}</div><section>${body}</section><div id="modalError"></div>${button ? `<div class="actions">${extra}${btn('dismiss', '取消', '', 'ghost')}${btn('submit', button, '', 'primary')}</div>` : ''}`;
   if (!el.open) el.showModal();
+}
+function confirmDeviceDeletion(name, warning, remove) {
+  modal('删除设备 ' + name, `<div class="banner alert">${e(warning)}</div>`, '确定删除', remove);
+  $('#modal [data-action="submit"]').className = 'danger';
 }
 function closeModal() {
   $('#modal').close();
@@ -180,11 +193,12 @@ function nav() {
       k,
     );
   $('#nav').innerHTML =
-    `<div class="navlabel">工作空间</div>${link('devices', '虚拟设备', 'tablet-smartphone', devices.length)}${link('images', '镜像仓库', 'layers', images.length)}${link('capture', '网络抓包', 'activity', env.proxy.active || env.raw.active ? '●' : '')}<div style="height:28px"></div><div class="navlabel">管理</div>${link('logs', '运行日志', 'square-terminal')}${link('settings', '偏好设置', 'sliders-horizontal')}`;
+    `<div class="navlabel">工作空间</div>${link('devices', '虚拟设备', 'tablet-smartphone', devicePlatform === 'ios' ? iosInfo.devices.length : devices.length)}${link('images', '镜像仓库', 'layers', images.length)}${link('capture', '网络抓包', 'activity', env.proxy.active || env.raw.active ? '●' : '')}<div style="height:28px"></div><div class="navlabel">管理</div>${link('logs', '运行日志', 'square-terminal')}${link('settings', '偏好设置', 'sliders-horizontal')}`;
+  const iosReady = devicePlatform === 'ios' && env.iosAvailable;
   $('#health').innerHTML =
-    `<div class="row"><i class="signal ${ready() ? 'on' : 'warn'}"></i><b>${ready() ? '环境已就绪' : '需要安装组件'}</b><span class="grow"></span>${ic('chevron-right', 14)}</div><div class="gap"></div><small>本地可用空间　${size(env.free)}</small>`;
+    `<div class="row"><i class="signal ${iosReady || ready() ? 'on' : 'warn'}"></i><b>${iosReady ? '已识别 Xcode' : ready() ? '环境已就绪' : '按需安装组件'}</b><span class="grow"></span>${ic('chevron-right', 14)}</div><div class="gap"></div><small>本地可用空间　${size(env.free)}</small>`;
   $('#bottom').innerHTML =
-    `<div class="row" style="padding:0 9px">${ic('box', 15)}<small>Apple Silicon</small><span class="version">v0.4.1</span></div>`;
+    `<div class="row" style="padding:0 9px">${ic('box', 15)}<small>Apple Silicon</small><span class="version">v0.5.3</span></div>`;
 }
 $('#health').onclick = () => go('settings');
 function header(title, actions, hint = '') {
@@ -235,7 +249,7 @@ async function install(keys, next, engine = 'qemu') {
       if (zip) {
         toast('已保存官方 ZIP，当前引擎尚未适配该镜像');
       } else toast('本地组件已就绪');
-      if (page === 'images') imageRows();
+      if (page === 'images') market();
       if (next) {
         downloading = false;
         await next();
@@ -270,38 +284,41 @@ async function install(keys, next, engine = 'qemu') {
     );
   } else await perform(false);
 }
-async function repair() {
-  const keys = { qemu: [], google: [] };
-  for (const d of devices) {
-    const engine = d.engine || 'qemu';
-    if (!localFor(engine).includes(d.key)) keys[engine].push(d.key);
-    if (engine === 'google' && !env.sdk.emulator) keys.google.push('emulator');
-  }
-  if (!env.sdk.qemu && devices.some((d) => d.engine !== 'google'))
-    throw Error('内置 QEMU 缺失，请重新解压完整应用');
-  if (!devices.length && !localFor('qemu').length && !localFor('google').length)
-    keys.qemu.push(env.supported[0]);
-  if (
-    !env.sdk.emulator &&
-    localFor('google').length &&
-    (!localFor('qemu').length || localFor('google').some((k) => !localFor('qemu').includes(k)))
-  )
-    keys.google.push('emulator');
-  if (keys.qemu.length)
-    return install(keys.qemu, keys.google.length ? () => install(keys.google, null, 'google') : null);
-  if (keys.google.length) return install(keys.google, null, 'google');
-  if (env.missing.length) return install(env.missing);
-  await sync();
-  toast('所需组件均已就绪');
+function chooseEngines(library = false) {
+  const choices = [
+    ['qemu', 'cpu', 'Android · 独立 QEMU', '内置运行内核，可选 Android 6、7 或 13。', '选择镜像'],
+    ['google', 'layers', 'Android Emulator', '使用 Google 官方 ARM64 镜像，支持 Android 11 及以上。', '选择镜像'],
+    ['ios', 'smartphone', 'iOS Simulator', '使用本机 Xcode 管理的 iPhone 和 iPad 模拟器。', '查看本机运行时'],
+  ];
+  $('#page').innerHTML = header(library ? '镜像仓库' : '虚拟设备', '') +
+    `<div class="engineWelcome scroll"><h2>${library ? '选择镜像仓库' : '选择要使用的运行内核'}</h2>
+    <p class="muted">浏览列表不会下载镜像或安装组件。以后可以随时切换。</p>
+    <div class="engineChoices">${choices.map(([key,icon,title,text,label]) =>
+      `<button class="panel engineChoice" data-action="chooseEngine" data-key="${key}">
+        <span class="well">${ic(icon, 23)}</span><strong>${title}</strong><span class="muted grow">${text}</span>
+        <span class="mint row">${label} ${ic('chevron-right',15)}</span></button>`).join('')}</div>
+    ${btn('go', '只使用网络抓包', 'activity', 'ghost', 'capture')}</div>`;
+}
+function repair() {
+  const missing = devices.filter((d) => !localFor(d.engine).includes(d.key) ||
+    (d.engine === 'google' && !env.sdk.emulator) || env.missing.length);
+  modal('选择要安装的组件', `<p class="muted">只安装所选项目及其依赖。已有设备可以单独补齐所需组件。</p>
+    <div class="column mt">
+    ${missing.map(d => btn('repairDevice','补齐 ' + e(d.name) + ' 的组件','wrench','',d.name)).join('')}
+    ${env.missing.length ? btn('installADB','安装 Android ADB','download') : ''}
+    ${!env.sdk.emulator ? btn('getEngine','安装 Android Emulator 和 ADB','download') : ''}
+    ${btn('chooseLibrary','选择镜像仓库','layers')}</div>`);
 }
 function home() {
+  if (!devicePlatform) return chooseEngines();
+  if (devicePlatform === 'ios') return iosHome();
   $('#page').innerHTML =
     header(
       '虚拟设备',
       ib('refresh', '刷新设备', 'refresh-cw') + btn('new', '新建设备', 'plus', 'primary'),
       '<span id="running"></span>',
     ) +
-    `<div class="row">${search('qdevice', '搜索设备名称、Android 版本或机型', deviceQuery)}${tabs(
+    `<div class="row">${platformTabs()}${search('qdevice', '搜索设备名称、Android 版本或机型', deviceQuery)}${tabs(
       'deviceFilter',
       [
         ['all', '全部'],
@@ -339,7 +356,7 @@ function cards() {
   $('#running').textContent = devices.filter((x) => x.serial).length + ' 台运行中';
   const list = $('#deviceList');
   if (!devices.length) {
-    list.innerHTML = `<div class="panel">${empty('tablet-smartphone', ready() ? '创建第一台 Android 设备' : '正在准备 Android 环境', ready() ? '选择系统镜像和机型。可用同一镜像创建多台独立设备。' : '内置独立 QEMU，首次使用自动下载 ADB 和 Google 系统镜像。网络抓包可单独使用。', ready() ? btn('new', '新建设备', 'plus', 'primary') : btn('repair', '安装缺失组件', 'download', 'primary'))}</div>`;
+    list.innerHTML = `<div class="panel">${empty('tablet-smartphone', ready() ? '创建第一台 Android 设备' : '选择 Android 镜像', ready() ? '选择系统镜像和机型。可用同一镜像创建多台独立设备。' : '选择内核和镜像后，点击下载安装。网络抓包可单独使用。', ready() ? btn('new', '新建设备', 'plus', 'primary') : btn('chooseLibrary', '选择镜像仓库', 'layers', 'primary'))}</div>`;
     return;
   }
   if (!shown.length) {
@@ -382,13 +399,16 @@ function cards() {
       .join('')}</div>`;
 }
 async function createDialog(base, key) {
+  if (!base && !key && ((page === 'images' && engineTab === 'ios') ||
+      (page === 'devices' && devicePlatform === 'ios'))) return newIOS();
   if (!ready()) {
-    await repair();
-    if (!ready()) return;
+    if (base || key || localFor('google').length || localFor('qemu').length) return repair();
+    return action('chooseLibrary');
   }
   if (!models.length) models = await rpc('profiles');
-  let engine =
-    base?.engine || (key || page === 'images' ? engineTab : localFor('qemu').length ? 'qemu' : 'google');
+  const available = engineTab && engineTab !== 'ios' && localFor(engineTab).length
+    ? engineTab : localFor('qemu').length ? 'qemu' : 'google';
+  let engine = base?.engine || (key || page === 'images' ? engineTab : available);
   let picked = base?.model || 'pixel_4';
   const imageOptions = () =>
     localFor(engine)
@@ -417,7 +437,7 @@ async function createDialog(base, key) {
  )}
  ${field('本地系统镜像', '<div class="row"><select class="grow" id="newimg"></select>' + btn('openLibrary', '下载镜像', 'download', 'small') + '</div>')}
  ${field('模拟机型', search('model', '搜索 机型与屏幕规格…') + '<div class="choice" id="choices"></div>')}
- <div class="row between mt">${toggle('newauto', '启动时自动抓包', base?.auto ?? env.settings.auto)}${toggle('bootnow', '创建后启动', !!base)}</div>`,
+ <div class="row between mt">${toggle('newauto', '启动时自动抓包', base?.auto ?? env.settings.auto)}${toggle('bootnow', '创建后启动', false)}</div>`,
     '创建设备',
     async () => {
       const name = $('#newname').value.trim(),
@@ -433,15 +453,19 @@ async function createDialog(base, key) {
       const d = await rpc('create', { name, key, model, auto, engine });
       closeModal();
       await sync();
+      devicePlatform = 'android';
       go('devices');
       if (boot) {
-        await deviceTask('boot', d.name);
-        await show(d.name);
+        if (await deviceTask('boot', d.name)) await show(d.name);
       }
     },
   );
   const changeEngine = () => {
     engine = $('#newEngine').value;
+    if (engine === 'ios') {
+      closeModal();
+      return newIOS().catch((err) => toast(err.message, true));
+    }
     const items = imageOptions();
     $('#newimg').innerHTML = items || '<option value="">暂无本地镜像</option>';
     $('#newimg').disabled = !items;
@@ -563,20 +587,15 @@ async function apk(n) {
 }
 
 function market() {
+  if (!engineTab) return chooseEngines(true);
+  if (engineTab === 'ios') return iosHome(true);
   $('#page').innerHTML =
     header(
       '镜像仓库',
       ib('refreshCatalog', '同步 Google 官方目录', 'refresh-cw') + btn('new', '新建设备', 'plus', 'primary'),
       'Google Android SDK',
     ) +
-    `<div class="row engineBar">${tabs(
-      'engineTab',
-      [
-        ['qemu', ic('cpu', 16) + '独立 QEMU'],
-        ['google', ic('layers', 16) + 'Android Emulator'],
-      ],
-      engineTab,
-    )}
+    `<div class="row engineBar">${engineTabs()}
  <span class="grow clip">${engineTab === 'google' ? 'ARM64 · 硬件加速 · PacketEmu 自有窗口' : 'ARMv7 兼容模式 · Android 13 ARM64'}</span>
  ${engineTab === 'google' && !env.sdk?.emulator ? btn('getEngine', '安装内核', 'download', 'small') : ''}</div>
  <div class="row">${search('qimage', '搜索 Android 版本、API 或镜像类型', imageQuery)}
@@ -645,7 +664,7 @@ function imageMatches(x, q) {
 
 function imageRows(reset = false) {
   const list = $('#imagelist');
-  if (!list) return;
+  if (!list || engineTab === 'ios') return;
   const top = reset ? 0 : list.scrollTop;
   const matched = forEngine(engineTab).filter((x) => imageMatches(x, imageQuery));
   const shown = matched.filter(
@@ -714,7 +733,6 @@ async function loadImages(refresh = false, afterInstall = false) {
 async function updateCatalog(refresh) {
   loading = true;
   imageRows();
-  let revalidate = false;
   try {
     const data = await rpc('catalog', { refresh });
     const map = new Map((data.failed.length ? images : []).map((x) => [x.key, x]));
@@ -727,7 +745,6 @@ async function updateCatalog(refresh) {
       : refresh
         ? 'Google 官方目录已同步'
         : '本地目录已就绪';
-    revalidate = !refresh && data.stale && !data.failed.length;
   } catch (err) {
     catalogStatus = '同步未完成 · 使用离线目录';
     log(err.message);
@@ -735,7 +752,6 @@ async function updateCatalog(refresh) {
     loading = false;
     imageRows();
   }
-  if (revalidate) void loadImages(true);
 }
 
 function settings() {
@@ -743,8 +759,8 @@ function settings() {
   const comp = { emulator: 'Android Emulator 内核', qemu: '独立 QEMU 11.2', 'platform-tools': 'Google ADB' };
   $('#page').innerHTML =
     header('偏好设置', btn('revealRoot', '数据目录', 'folder', 'ghost')) +
-    `<div class="scroll column" style="display:block"><div class="panel pad"><div class="row between"><h2>运行环境</h2>${btn('repair', ready() ? '重新检查' : '修复并安装', 'wrench', 'small')}</div>
- <p class="muted" style="margin:6px 0 14px">首次启动自动检查所需组件。官方镜像保存在本机独立目录。关闭设备窗口可保持后台运行，退出应用会关闭本次启动的设备。</p>
+    `<div class="scroll column" style="display:block"><div class="panel pad"><div class="row between"><h2>运行环境</h2>${btn('repair', '选择组件', 'wrench', 'small')}</div>
+ <p class="muted" style="margin:6px 0 14px">仅在你选择安装后下载所需组件。官方镜像保存在本机独立目录。关闭 Android 设备窗口可保持后台运行。退出时会关闭本次启动的 Android 设备，iOS 设备由 Simulator 管理。</p>
  <div class="compgrid">${Object.entries(env.sdk)
    .map(
      ([k, ok]) =>
@@ -753,10 +769,11 @@ function settings() {
    .join('')}</div><div class="sep"></div>
  ${toggle('defaultAuto', '新建设备默认开启自动抓包', s.auto)}</div>
  <div class="panel pad mt"><h2>本地代理</h2><div class="row mt"><div class="grow"><small>HTTP / HTTPS 端口</small><div class="gap"></div><input type="number" id="port" min="1024" max="65535" value="${s.port}"></div><div class="grow"><small>SOCKS5 端口 · 0 表示关闭</small><div class="gap"></div><input type="number" min="0" max="65535" id="socks" value="${s.socks}"></div></div>
- <p class="muted mt">仅监听 127.0.0.1。模拟器各自拥有独立代理端口，停止抓包会还原设备原有代理。Mac 系统代理和信任设置不会自动修改。</p>
+ <p class="muted mt">仅监听 127.0.0.1。模拟器各自拥有独立代理端口，停止抓包会还原设备原有代理。按域名接入或开启全局抓包会临时配置 Mac 系统代理。</p>
  <div class="row mt">${btn('cert', '查看公开 CA 证书', 'file-key', 'ghost')}<span class="grow"></span>${btn('saveSettings', '保存设置', 'check', 'primary')}</div></div>
+ <div class="panel pad mt"><h2>全局代理规则</h2>${ruleSettings()}</div>
  <div class="panel pad mt"><h2>数据与隐私</h2><p class="sub mt">代理会话仅保留在内存中，最多 2,500 条或 64 MB。请求和响应各预览前 256 KB，大流量内容可能仅保留元数据。PCAP 文件会保存在本地，可能包含敏感信息，请及时清理。</p>
- <div class="row mt">${btn('licenses', '开源许可', 'book-open', 'small ghost')}<span class="muted">PacketEmu 0.4.1 · macOS / Apple Silicon</span></div></div></div>`;
+ <div class="row mt">${btn('licenses', '开源许可', 'book-open', 'small ghost')}<span class="muted">PacketEmu 0.5.3 · macOS / Apple Silicon</span></div></div></div>`;
 }
 function logs() {
   $('#page').innerHTML =
@@ -782,11 +799,20 @@ function capture() {
       : raw.active
         ? btn('stopRaw', '停止采集', 'square', 'danger')
         : btn('startRaw', '开始采集', 'play', 'primary');
-  const sources = `<select id="deviceSelect" style="max-width:205px">${source === 'proxy' ? opt('', '本机代理', selected) : ''}${up.map((d) => opt(d.name, d.name + (d.routed ? ' · 已接入' : ''), selected)).join('')}</select>`;
-  const portLabel = `<span class="mono muted">127.0.0.1:${port}</span>`;
+  const iphones = source === 'proxy' ? iosInfo.devices.filter(d => d.state === 'Booted') : [];
+  const iosTarget = !selected && iphones.find(d => origin === 'iOS · ' + d.id);
+  const target = iosTarget ? origin : selected;
+  const sources = `<select id="deviceSelect" style="max-width:205px">
+    ${source === 'proxy' ? opt('', '本机代理', target) : ''}
+    ${up.map(d => opt(d.name, d.name + (d.routed ? ' · 已接入' : ''), target)).join('')}
+    ${iphones.map(d => opt('iOS · ' + d.id, 'iOS · ' + d.name, target)).join('')}</select>`;
+  const portLabel = env.iosRoute?.global ? `<span class="mint clip">${e(env.iosRoute.name)}</span>`
+    : env.iosRoute ? btn('iosDisconnect','还原系统代理','square','small danger')
+    : iosTarget ? btn('iosProxy', iosPorts.has(iosTarget.id) ? '127.0.0.1:' + iosPorts.get(iosTarget.id) : '接入抓包', 'activity', 'small', iosTarget.id)
+    : `<span class="mono muted">127.0.0.1:${port}</span>`;
   let options =
     source === 'proxy'
-      ? sources +
+      ? globalSwitch() + sources +
         (selected
           ? btn(
               'attach',
@@ -796,7 +822,7 @@ function capture() {
               selected,
               dev(selected)?.routed ? 'disabled' : '',
             ) + btn('trust', '证书', 'shield-check', 'small', selected)
-          : portLabel + ib('proxyHelp', '电脑应用如何抓包', 'info'))
+          : portLabel + (iosTarget || env.iosRoute ? '' : ib('proxyHelp', '电脑应用如何抓包', 'info')))
       : source === 'android'
         ? sources + '<small>原始网络包</small>'
         : `<select id="interface">${env.interfaces.map((i) => opt(i, i === 'pktap,all' ? '全部网卡（含本机）' : i, 'en0')).join('')}</select><select id="netfilter">${Object.entries(
@@ -816,7 +842,9 @@ function capture() {
   pageEl.innerHTML =
     header(
       '网络抓包',
-      ib('import', '导入 PCAP', 'file-input') +
+      btn('breakQueue', '', '', 'small breakButton', '', 'id="breakQueue" hidden') +
+        btn('rules', '规则', 'sliders-horizontal', 'small', '', 'id="debugRules"') +
+        ib('import', '导入 PCAP', 'file-input') +
         (raw.file ? ib('showPcap', '查看 PCAP 文件', 'folder') : '') +
         ib('clear', '清空本次列表', 'trash-2') +
         act,
@@ -831,7 +859,10 @@ function capture() {
       ],
       source,
     )}<span class="grow"></span>${options}</div>
- <div class="panel grow network"><div class="row tools">${search('qflow', '搜索域名、路径或请求方法', query)}${tabs(
+ <div class="panel grow network"><div class="row tools">
+ ${search('qflow', '域名、路径、方法', query)}
+ ${search('qcontent', '请求和响应内容', contentFilter?.query)}
+ ${starButton('favoritesOnly', '收藏', favoritesOnly)}${tabs(
    'layout',
    [
      ['list', ic('list', 14) + '列表'],
@@ -842,10 +873,19 @@ function capture() {
  <div class="split"><div class="flowlist"><div id="flowHeader">${flowLayout === 'list' ? '<div class="flowhead"><span>方法</span><span>主机与路径</span><span>状态</span><span>耗时</span></div>' : ''}</div><div id="records"></div></div>
  <div id="divider" role="separator" aria-label="调整列表和详情宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复均分"></div>
  <div class="inspectPane"><div id="requestTabs"></div>${findToolbar()}<div id="detail"></div></div></div><div class="row foot"><span id="total"></span><span class="grow"></span><span>${pausedRows ? '列表已暂停，仍在采集' : '仅在授权环境中调试'}</span></div></div>`;
+  updateDebugStatus();
   bindDivider();
   bindFind();
+  bindContentSearch();
   if ($('#deviceSelect'))
     $('#deviceSelect').onchange = (a) => {
+      const match = iphones.find(d => a.target.value === 'iOS · ' + d.id);
+      if (match) {
+        a.target.value = target;
+        iosCapture(match.id).catch(error => toast(error.message, true));
+        return;
+      }
+      if (iosTarget) origin = '';
       selected = a.target.value;
       capture();
     };
@@ -858,8 +898,12 @@ function capture() {
     renderRows();
   };
   $('#filterOrigin').onchange = (a) => {
+    const changeDevice = origin.startsWith('iOS · ') || a.target.value.startsWith('iOS · ');
     origin = a.target.value;
-    renderRows();
+    if (changeDevice && source === 'proxy') {
+      selected = '';
+      capture();
+    } else renderRows();
   };
   renderRows();
   detailPane();
@@ -869,15 +913,25 @@ function renderRows() {
   if (!el) return;
   const visibleRows = pausedRows ?? rows;
   let list = [...visibleRows.values()].reverse();
-  const origins = [...new Set([...devices.map((d) => d.name), ...list.map((r) => r.source).filter(Boolean)])];
+  if (contentFilter) {
+    const batch = list.filter((r) => !contentFilter.hits.has(r));
+    if (batch.length && !contentFilter.busy) searchContent(contentFilter, batch);
+    if (batch.length && (batch.length === list.length || batch.some((r) => r.id === focusId))) {
+      $('#total').textContent = '正在搜索内容…';
+      return;
+    }
+  }
+  const origins = [...new Set([...(env.iosRoute ? [systemSource] : []), ...devices.map((d) => d.name), ...iosInfo.devices.filter((d) => d.state === 'Booted').map((d) => 'iOS · ' + d.id), ...list.map((r) => r.source).filter(Boolean)])];
   const filter = $('#filterOrigin');
   if (!origins.includes(origin)) origin = '';
   if (filter.dataset.signature !== origins.join('|')) {
-    filter.innerHTML = opt('', '所有来源', origin) + origins.map((k) => opt(k, k, origin)).join('');
+    filter.innerHTML = opt('', '所有来源', origin) + origins.map((k) => opt(k, iosSourceLabel(k), origin)).join('');
     filter.dataset.signature = origins.join('|');
   }
   list = list.filter(
     (r) =>
+      (!contentFilter || contentFilter.hits.get(r)) &&
+      (!favoritesOnly || isFavorite(r)) &&
       (!origin || r.source === origin) &&
       (!protocol ||
         (protocol === 'ERROR'
@@ -897,7 +951,7 @@ function renderRows() {
   // Drop the previous draw callback before changing the scroll offset. Otherwise a
   // queued scroll can put the previous device's results back into an empty list.
   el.onscroll = null;
-  const criteria = JSON.stringify([origin, protocol, query, flowLayout]);
+  const criteria = JSON.stringify([origin, protocol, query, contentFilter?.query, favoritesOnly, flowLayout]);
   if (el.dataset.criteria !== criteria) {
     el.dataset.criteria = criteria;
     el.scrollTop = 0;
@@ -908,7 +962,7 @@ function renderRows() {
     focusId = '';
     current = null;
     detailPane();
-  }
+  } else if (revealContentHit()) detailPane(true);
   renderRequestTabs();
   if (flowLayout === 'tree') drawTree(el, list);
   $('#total').textContent =
@@ -922,7 +976,7 @@ function renderRows() {
           ? '等待网络请求'
           : '还没有网络记录',
       visibleRows.size
-        ? '请调整来源或搜索条件。'
+        ? favoritesOnly ? '没有匹配的收藏请求，点击「收藏」可恢复全部记录。' : '请调整来源或搜索条件。'
         : source === 'proxy'
           ? '启动本机代理，或选择一台正在运行的设备接入。'
           : '选择网卡或模拟器开始采集，也可以导入已有的 PCAP 文件。',
@@ -950,7 +1004,7 @@ function renderRows() {
             r,
           ) => `<div class="flow ${r.id === focusId ? 'selected' : ''}" role="button" data-action="row" data-key="${e(r.id)}">
  <div><b class="mono ${methodStyle(r.method)}">${e(r.method)}</b><div class="tiny">${e(r.stream || r.protocol)}</div></div>
- <div class="clip"><div class="clip host">${e(r.host)}</div><div class="clip tiny">${e(r.path || '/')}</div><div class="clip tiny">${e(r.source)} · ${clock(r.ts)}</div></div>
+ <div class="clip"><div class="clip host">${starMark(r)}${e(r.host)}</div><div class="clip tiny">${e(r.path || '/')}</div><div class="clip tiny">${hitPreview(r) || e(iosSourceLabel(r.source)) + ' · ' + clock(r.ts)}</div></div>
  <span class="mono ${r.status >= 400 || r.phase === 'error' ? 'bad' : r.status ? 'mint' : ''}">${r.status || (r.phase === 'error' ? '失败' : r.phase === 'pending' ? '…' : r.phase === 'tunnel' ? '直通' : '—')}</span>
  <div class="tiny">${r.duration == null ? '—' : r.duration + ' ms'}<div>${size(r.size)}</div></div></div>`,
         )
@@ -979,12 +1033,27 @@ async function details(id, reset = true) {
   current = d;
   tab = state.side ?? (d.response?.body ? 'response' : 'request');
   contentTab = state.part;
-  detailPane(reset);
-  if ($('#detail') && !(reset && state.find?.query)) $('#detail').scrollTop = state.scroll;
+  const reveal = revealContentHit() || reset;
+  detailPane(reveal);
+  if ($('#detail') && !(reveal && findState().query)) $('#detail').scrollTop = state.scroll;
 }
 function format(text) {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    // Preserve numeric literals, escape sequences and duplicate keys when editing.
+    JSON.parse(text);
+    let depth = 0, output = '', previous = '';
+    const newline = () => '\n' + '  '.repeat(depth);
+    for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"|[^\s,\[\]{}:]+|[,\[\]{}:]/g)) {
+      if (token === '}' || token === ']') {
+        depth--;
+        if (previous !== '{' && previous !== '[') output += newline();
+      } else if (previous === ',' || previous === '[' || previous === '{') output += newline();
+      output += token === ':' ? ': ' : token;
+      if (token === '[' || token === '{') depth++;
+      if (depth > 128 || output.length > 1024 * 1024) return text;
+      previous = token;
+    }
+    return output;
   } catch {
     return text;
   }
@@ -1020,8 +1089,8 @@ function detailPane(reveal = false) {
     ? btn(
         'copyCurl',
         '复制 cURL',
-        'terminal',
-        'small curl',
+        'code',
+        'small',
         '',
         d.curlError
           ? `disabled title="${e(d.curlError)}"`
@@ -1043,8 +1112,8 @@ function detailPane(reveal = false) {
     return detailPane(reveal);
   }
   el.innerHTML = `<div class="row detailTools"><b class="mono clip ${methodStyle(d.method)}">${e(d.method)} · ${e(d.protocol)}${d.stream ? ' · ' + e(d.stream) : ''}${d.phase === 'streaming' ? ' · 接收中' : ''}</b>
- <span class="grow"></span>${ib('copyURL', '复制地址', 'copy')}${curl}${editable ? btn('edit', '编辑重发', 'pencil-line', 'small') : ''}</div>
- <div class="url select">${url}</div><div class="meta">${e(d.source)}　${clock(d.ts)}　${e(d.version || '')}　${e(d.status || '')}　${size(part.size)}</div>
+ <span class="grow"></span>${starButton('favorite', '', isFavorite(d))}${ib('copyURL', '复制地址', 'copy')}${curl}${editable ? btn('edit', '编辑重发', 'pencil-line', 'small') : ''}</div>
+ <div class="url select">${url}</div><div class="meta">${e(iosSourceLabel(d.source))}　${clock(d.ts)}　${e(d.version || '')}　${e(d.status || '')}　${size(part.size)}</div>
  ${d.note ? `<div class="banner select">${e(d.note)}</div>` : ''}
  ${d.error ? `<div class="banner alert select">${e(d.error)}</div>` : ''}
  <div class="row between mt">${tabs(
@@ -1125,6 +1194,14 @@ function help() {
 }
 async function action(op, key, b) {
   switch (op) {
+    case 'sidebar': {
+      const hidden = document.body.classList.toggle('sidebarHidden');
+      b.setAttribute('aria-expanded', String(!hidden));
+      b.title = hidden ? '展开侧边栏' : '收起侧边栏';
+      b.setAttribute('aria-label', b.title);
+      resizeWorkspace();
+      break;
+    }
     case 'reconnect':
       await init();
       break;
@@ -1149,6 +1226,11 @@ async function action(op, key, b) {
       cards();
       toast('已刷新设备');
       break;
+    case 'platform':
+      devicePlatform = key;
+      nav();
+      home();
+      break;
     case 'deviceFilter':
       filterDevice = key;
       home();
@@ -1156,27 +1238,35 @@ async function action(op, key, b) {
     case 'deleteDevice': {
       const d = dev(key);
       if (!d || d.serial || busy[key]) throw Error('请先停止设备');
-      modal(
-        '删除设备 ' + d.name,
-        `<div class="banner alert">将永久删除此设备上的应用、设置和所有文件。其他设备和共享镜像不受影响。</div>
-      ${field('输入设备名确认删除', `<input id="deleteName" placeholder="${e(d.name)}" autocomplete="off" spellcheck="false">`)}`,
-        '永久删除',
-        async () => {
-          if ($('#deleteName').value !== d.name) throw Error('设备名称不匹配');
-          await rpc('deleteDevice', { name: key, deviceId: d.deviceId });
-          await rpc('closeScreen', { name: key });
-          closeModal();
-          await sync();
-          home();
-          toast('已删除设备 ' + key);
-        },
-      );
-      const submit = $('#modal [data-action="submit"]');
-      submit.className = 'danger';
-      submit.disabled = true;
-      $('#deleteName').oninput = (a) => {
-        submit.disabled = a.target.value !== key;
-      };
+      confirmDeviceDeletion(d.name, '将永久删除此设备上的应用、设置和所有文件。其他设备和共享镜像不受影响。', async () => {
+        await rpc('deleteDevice', { name: key, deviceId: d.deviceId });
+        await rpc('closeScreen', { name: key });
+        closeModal();
+        await sync();
+        home();
+        toast('已删除设备 ' + key);
+      });
+      break;
+    }
+    case 'chooseEngine':
+      devicePlatform = key === 'ios' ? 'ios' : 'android';
+      selectLibrary(key);
+      go(key === 'ios' && page === 'devices' ? 'devices' : 'images');
+      break;
+    case 'chooseLibrary':
+      if ($('#modal').open) closeModal();
+      selectLibrary('');
+      go('images');
+      break;
+    case 'installADB':
+      closeModal();
+      await install(['platform-tools']);
+      break;
+    case 'repairDevice': {
+      const d = dev(key);
+      if (!d) throw Error('该设备已移除');
+      closeModal();
+      await install(localFor(d.engine).includes(d.key) ? [] : [d.key], null, d.engine);
       break;
     }
     case 'openLibrary':
@@ -1189,8 +1279,9 @@ async function action(op, key, b) {
       market();
       break;
     case 'getEngine':
+      if ($('#modal').open) closeModal();
       await install(['emulator'], null, 'google');
-      market();
+      if (page === 'images') market();
       break;
     case 'clone':
       closeModal();
@@ -1268,10 +1359,14 @@ async function action(op, key, b) {
     case 'apk':
       await apk(key);
       break;
-    case 'boot':
-      await deviceTask('boot', key);
-      await show(key);
+    case 'boot': {
+      const d = dev(key);
+      if (!d || busy[key] || d.serial) return;
+      if (env.missing.length || !localFor(d.engine).includes(d.key) ||
+          (d.engine === 'google' && !env.sdk.emulator)) return repair();
+      if (await deviceTask('boot', key)) await show(key);
       break;
+    }
     case 'launch':
       await show(key);
       await deviceTask('launch', key);
@@ -1317,6 +1412,8 @@ async function action(op, key, b) {
       break;
     case 'stopProxy':
       env.proxy = await rpc('stopProxy');
+      env.iosRoute = null;
+      if (origin === systemSource) origin = '';
       await sync();
       capture();
       break;
@@ -1366,9 +1463,11 @@ async function action(op, key, b) {
     case 'clear':
       await rpc('clear');
       rows.clear();
+      favoriteIds.clear();
       openRequests.clear();
-      branchState.clear();
-      treeDefault = null;
+      mainTree.branches.clear();
+      mainTree.expanded = null;
+      contentFilter?.tree.branches.clear();
       pausedRows?.clear();
       focusId = '';
       current = null;
@@ -1386,13 +1485,13 @@ async function action(op, key, b) {
       break;
     case 'branch': {
       const expanded = b.getAttribute('aria-expanded') === 'true';
-      branchState.set(key, !expanded);
+      flowTree().branches.set(key, !expanded);
       renderRows();
       break;
     }
     case 'foldTree':
-      treeDefault = key === 'expand';
-      branchState.clear();
+      flowTree().expanded = key === 'expand';
+      flowTree().branches.clear();
       $('#records').scrollTop = 0;
       renderRows();
       break;
@@ -1431,6 +1530,20 @@ async function action(op, key, b) {
       $('#detail').scrollTop = 0;
       detailPane(true);
       break;
+    case 'favoritesOnly':
+      favoritesOnly = !favoritesOnly;
+      b.setAttribute('aria-pressed', String(favoritesOnly));
+      renderRows();
+      break;
+    case 'favorite': {
+      const id = key || current?.id;
+      if (!rows.has(id)) break;
+      if (!favoriteIds.delete(id)) favoriteIds.add(id);
+      renderRows();
+      detailPane();
+      toast(favoriteIds.has(id) ? '已收藏这条请求' : '已取消收藏');
+      break;
+    }
     case 'copyCurl':
       await copyCurl();
       break;
@@ -1473,17 +1586,21 @@ async function action(op, key, b) {
         `<p>本地运行引擎使用上游 QEMU、e2fsprogs、Device Tree Compiler、Python、mitmproxy 与 Pillow，图标来自 Lucide。组件许可可在应用包 Contents/Resources/Notices 中查看。</p><p class="mt">Android 系统镜像和 Platform Tools 按需从 Google 下载，受 Android SDK 许可约束。Android 13 采用 Google AOSP 内核，另从 ReDroid 公共仓库获取 ARM64 用户空间和图形组件，无需安装 Docker。调试系统仅用于测试，请勿登录敏感账号。</p>`,
       );
       break;
+    default:
+      return op.startsWith('ios') ? iosAction(op, key) : debugAction(op, key);
   }
 }
-window.addEventListener('resize', () => {
+function resizeWorkspace() {
   if (page === 'capture') {
     $('#divider')?.resizePanes?.();
     $('#records')?.onscroll?.();
   }
-});
+}
+window.addEventListener('resize', resizeWorkspace);
 document.addEventListener('click', async (a) => {
   const b = a.target.closest('[data-action]');
   if (!b || b.disabled) return;
+  if (b.closest?.('#requestMenu')) $('#requestMenu')?.remove();
   try {
     await action(b.dataset.action, b.dataset.key, b);
   } catch (err) {
@@ -1492,6 +1609,10 @@ document.addEventListener('click', async (a) => {
   }
 });
 document.addEventListener('change', async (a) => {
+  if (a.target.dataset.globalCapture !== undefined) {
+    await changeGlobalCapture(a.target);
+    return;
+  }
   const n = a.target.dataset.auto;
   if (n) {
     await rpc('autostart', { name: n, value: a.target.checked });
@@ -1499,6 +1620,11 @@ document.addEventListener('change', async (a) => {
   }
 });
 document.addEventListener('keydown', (a) => {
+  if (a.metaKey && a.key === '\\' && !$('#modal').open) {
+    a.preventDefault();
+    $('#sidebarToggle').click();
+    return;
+  }
   if ((a.metaKey || a.ctrlKey) && a.key.toLowerCase() === 'f' && !$('#modal').open) {
     a.preventDefault();
     const field = page === 'capture' && current && !a.shiftKey ? $('#detailQuery') : $('.search input');
@@ -1522,19 +1648,14 @@ async function init() {
   }
   devices = env.devices;
   refreshImageFlags();
+  devicePlatform = devices.length || localFor('qemu').length || localFor('google').length ? 'android' : '';
+  selectLibrary('');
   go('devices');
   log('PacketEmu 本地引擎已连接');
-  setInterval(() => scan().catch((err) => log(err.message)), 5200);
-  void loadImages();
-  models = await rpc('profiles');
-  cards();
-  if (
-    !ready() ||
-    devices.some((d) => !localFor(d.engine).includes(d.key) || (d.engine === 'google' && !env.sdk.emulator))
-  ) {
-    await repair();
-  }
-  await scan();
+  setInterval(() => {
+    if (page === 'devices' && devicePlatform === 'ios' && !iosBusy.size && !$('#modal').open) void refreshIOS();
+    if (devices.length || devicePlatform === 'android') scan().catch((err) => log(err.message));
+  }, 5200);
 }
 init().catch((err) => {
   log(err.message);

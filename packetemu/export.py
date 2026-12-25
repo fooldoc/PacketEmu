@@ -66,6 +66,14 @@ def curl_command(row):
         if name.lower() == "connection":
             omit.update(x.strip().lower() for x in value.split(","))
     args = ["curl --disable --globoff --path-as-is", "--url " + shlex.quote(url)]
+    # A phone may advertise br/zstd even when the local curl only supports
+    # gzip. Let curl negotiate its own encodings and decode before printing.
+    if any(
+        k.lower() == "accept-encoding" and v.strip().lower() not in ("", "identity")
+        for k, v in req["headers"]
+    ):
+        omit.add("accept-encoding")
+        args.append("--compressed")
     args.append("--head" if method == "HEAD" else "--request " + shlex.quote(method))
     names = set()
     for name, value in req["headers"]:
@@ -88,7 +96,8 @@ def curl_command(row):
             defaults += ["Content-Type", "Expect"]
             if len(data) <= 32768 and not re.search(rb"[\x00-\x1f\x7f]", data):
                 try:
-                    args.append("--data-raw " + shlex.quote(data.decode("utf-8")))
+                    # zsh expands unquoted words starting with '=' as commands.
+                    args.append("--data-raw '" + data.decode("utf-8").replace("'", "'\"'\"'") + "'")
                     data = b""
                 except UnicodeDecodeError:
                     pass
@@ -99,10 +108,6 @@ def curl_command(row):
     if data:
         encoded = base64.b64encode(data).decode("ascii")
         parts = [encoded[i : i + 4096] for i in range(0, len(encoded), 4096)]
-        prefix = (
-            "printf '%s' "
-            + " \\\n  ".join(parts)
-            + " | /usr/bin/base64 --decode | \\\n"
-        )
+        prefix = "printf '%s' " + " ".join(parts) + " | /usr/bin/base64 --decode | "
         args.append("--data-binary @-")
-    return prefix + " \\\n  ".join(args)
+    return prefix + " ".join(args)

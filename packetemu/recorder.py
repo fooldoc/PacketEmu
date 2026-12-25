@@ -188,7 +188,7 @@ class Recorder:
                 size=preview.size if preview else len(r.raw_content or b"") if r else 0,
                 duration=round((now - q.timestamp_start) * 1000),
                 error=str(f.error) if f.error else "",
-                note=(
+                note=getattr(f, "metadata", {}).get("debugNote") or (
                     "连接在收到完整响应前关闭。请求可能已送达，未自动重发。"
                     if f.error and "closed" in str(f.error).lower()
                     else ""
@@ -229,7 +229,7 @@ class Recorder:
         note = ""
         if rejected:
             note = "客户端拒绝调试证书。"
-            if self.guest:
+            if self.guest and h != "probe.packetemu.test":
                 if len(self.tunnels) >= 256:
                     self.tunnels.pop(next(iter(self.tunnels)))
                 self.tunnels[key] = time.monotonic() + 300
@@ -257,12 +257,13 @@ class Recorder:
 
 async def serve(port, socks, guest=False):
     from mitmproxy import master, addons, options
+    from .rules import DebugRules
 
     modes = [f"regular@127.0.0.1:{port}"]
     if socks:
         modes.append(f"socks5@127.0.0.1:{socks}")
     opts = options.Options(mode=modes, confdir=str(CERT), listen_host="127.0.0.1")
     server = master.Master(opts)
-    server.addons.add(*addons.default_addons(), Recorder(guest))
+    server.addons.add(*addons.default_addons(), DebugRules(), Recorder(guest))
     opts.update(connection_strategy="lazy", stream_large_bodies="5m", http2=True)
     await server.run()

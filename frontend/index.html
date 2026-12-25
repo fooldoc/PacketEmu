@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <aside>
+    <aside id="sidebar">
       <div class="brand">
         <svg width="34" height="35" viewBox="0 0 34 35">
           <path fill="#57eccb" d="M2 9 17 1l15 8-15 8zM2 13l12 6v14L2 26z" />
@@ -24,6 +24,12 @@
       <footer id="bottom"></footer>
     </aside>
     <main>
+      <button id="sidebarToggle" data-action="sidebar" aria-controls="sidebar" aria-expanded="true"
+        aria-label="收起侧边栏" title="收起侧边栏" aria-keyshortcuts="Meta+Backslash">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
       <div id="progress"></div>
       <div id="page"><div class="empty">正在连接本地引擎…</div></div>
     </main>
@@ -33,6 +39,8 @@
     <script src="catalog.js"></script>
     <script src="inspector.js"></script>
     <script src="replay.js"></script>
+    <script src="debug.js"></script>
+    <script src="ios.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
