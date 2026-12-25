@@ -20,7 +20,7 @@ cp "$src/native/Info.plist" "$app/Contents"
 swift "$src/scripts/icon.swift" "$build/PacketEmu.iconset"
 iconutil -c icns "$build/PacketEmu.iconset" -o "$res/PacketEmu.icns"
 swiftc -O "$src"/native/*.swift -o "$app/Contents/MacOS/PacketEmu" -framework Cocoa -framework WebKit
-cp "$src/frontend/"{index.html,style.css,icons.js,catalog.js,inspector.js,app.js} "$res/frontend/"
+cp "$src/frontend/"{index.html,style.css,icons.js,catalog.js,inspector.js,replay.js,app.js} "$res/frontend/"
 ditto bin/PacketEngine "$res/PacketEngine"
 # No system trust manager or privileged redirector is used by the app.
 rm -rf "$res/PacketEngine/_internal/mitmproxy_macos/macos-certificate-truster.app"

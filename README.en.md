@@ -43,6 +43,9 @@ The interface is in Simplified Chinese. The labels below match the app.
 
 - **HTTPS** — On a dedicated test device, select **… → 安装 HTTPS 用户证书**, follow the prompts, and restart the target app. The client must use the proxy and trust the user CA. Clients that reject it may produce only TLS errors or encrypted tunnel records. Raw packet capture preserves TLS encryption.
 - **Inspect** — Explore formatted JSON or a collapsible tree, headers, URL parameters, WebSocket messages, live SSE and NDJSON previews, and raw gRPC payloads.
+- **Resize** — Drag the divider between the list and the inspector. Double-click to reset it. List and tree views share the same width.
+- **Find in details** — With a request selected, press ⌘F to search its URL and the current view. Use Enter and ⇧Enter to jump between matches, or Esc to clear. JSON tree search reveals the path to a match. Each tab remembers its query. Use ⌘⇧F to search the request list.
+- **Edit fields** — In **编辑重发**, edit query parameters, headers, and `application/x-www-form-urlencoded` fields in rows. Switch to **原文** to check the original text. Edited fields are encoded again, and untouched parameters keep their original spelling. Use **URL 编码** per header to encode its value. JSON bodies retain the text editor and formatter.
 - **Copy and replay** — **复制 cURL** copies a fully retained request without sending it. **编辑重发** edits and replays text requests to the same origin. Replay removes common authentication headers. Check the URL, body, and custom headers for secrets.
 
 Only inspect apps and traffic you own or have permission to test. Avoid sensitive accounts on debug images. Remove credentials from cURL commands, logs, and captures before sharing. PacketEmu leaves the Mac system proxy and Keychain unchanged.

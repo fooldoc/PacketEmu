@@ -246,7 +246,7 @@ function jsonState() {
   const state = requestState(current.id);
   return (state.folds[tab] ??= { all: null, flipped: new Set(), limit: 500 });
 }
-function jsonView(raw) {
+function jsonView(raw, matches) {
   let nodes;
   try {
     nodes = jsonNodes(raw);
@@ -254,14 +254,35 @@ function jsonView(raw) {
     return '<p class="muted">当前正文不是完整 JSON，可切换到「原文」查看。</p>';
   }
   const state = jsonState();
+  // Scan the entire payload, including descendants hidden by folds or pagination.
+  let target = -1;
+  if (matches?.pattern) {
+    for (const node of nodes) {
+      node.keyStart = matches.scan(node.key);
+      node.valueStart = matches.scan(node.end ? '' : node.value);
+      if (node.keyStart <= matches.index && matches.index < matches.count) target = node.id;
+    }
+  }
+  const token = (text, first) => (first == null ? e(text) : matches.render(text, first));
   const lines = [];
   let i = 0;
-  while (i < nodes.length && lines.length < state.limit) {
+  let skipped = false;
+  while (i < nodes.length && (lines.length < state.limit || i <= target)) {
     const n = nodes[i++];
-    const label = n.key ? `<span class="jkey">${e(n.key)}</span><span class="dim">: </span>` : '';
+    const ancestor = n.id < target && target < n.end;
+    // For distant hits, render the path without materializing thousands of DOM rows.
+    if (lines.length >= state.limit && !ancestor && n.id !== target) {
+      if (!skipped) lines.push('<div class="jline dim">　…</div>');
+      skipped = true;
+      if (n.end && n.end <= target) i = n.end;
+      continue;
+    }
+    const label = n.key
+      ? `<span class="jkey">${token(n.key, n.keyStart)}</span><span class="dim">: </span>`
+      : '';
     const indent = `style="padding-left:${8 + Math.min(20, n.depth) * 16}px"`;
     if (n.end) {
-      const expanded = (state.all ?? n.depth < 2) !== state.flipped.has(n.id);
+      const expanded = ancestor || (state.all ?? n.depth < 2) !== state.flipped.has(n.id);
       const symbol = n.value === '[' ? '[]' : '{}';
       const summary = `${label}<span class="jbracket">${symbol}</span> <span class="tiny">${n.count} 项</span>`;
       lines.push(
@@ -280,11 +301,11 @@ function jsonView(raw) {
     } else {
       const cls = n.value.startsWith('"') ? 'mint' : /^[-0-9]/.test(n.value) ? 'gold' : 'violet';
       lines.push(
-        `<div class="jline select" ${indent}><i></i>${label}<span class="${cls}">${e(n.value)}</span></div>`,
+        `<div class="jline select" ${indent}><i></i>${label}<span class="${cls}">${token(n.value, n.valueStart)}</span></div>`,
       );
     }
   }
-  const more = i < nodes.length ? btn('jsonMore', '继续显示', '', 'small ghost') : '';
+  const more = skipped || i < nodes.length ? btn('jsonMore', '继续显示', '', 'small ghost') : '';
   return `<div class="foldbar jsonbar"><span class="grow">JSON · ${nodes.length} 个节点</span>${foldButtons('foldJson')}</div>
     <div class="jsonTree">${lines.join('')}${more}</div>`;
 }
@@ -299,6 +320,10 @@ function updateJson(op, key) {
     state.all = key === 'expand';
     state.limit = 500;
   }
+  if (findState().query) {
+    detailPane();
+    return;
+  }
   const el = $('#bodyDetail');
   const scroll = $('#detail').scrollTop,
     left = el.querySelector?.('.jsonTree')?.scrollLeft || 0;
@@ -306,4 +331,146 @@ function updateJson(op, key) {
   const tree = el.querySelector?.('.jsonTree');
   if (tree) tree.scrollLeft = left;
   $('#detail').scrollTop = scroll;
+}
+
+// The divider belongs to the workspace, not to an individual request.
+let splitRatio = 0.5;
+function splitBounds(width) {
+  const min = Math.min(275, width * 0.39);
+  return [min, width - Math.min(348, width * 0.49)];
+}
+function bindDivider() {
+  const bar = $('#divider');
+  const panel = bar.parentElement;
+  if (!panel) return;
+  const resize = (position) => {
+    const width = panel.clientWidth - bar.offsetWidth;
+    if (!width) return;
+    const [min, max] = splitBounds(width);
+    const left = Math.max(min, Math.min(max, position ?? width * splitRatio));
+    if (position != null) splitRatio = left / width;
+    panel.style.setProperty('--left-pane', left + 'px');
+    for (const [attr, value] of [
+      ['min', min],
+      ['max', max],
+      ['now', left],
+    ])
+      bar.setAttribute('aria-value' + attr, Math.round((value * 100) / width));
+  };
+  let offset = 0;
+  bar.onpointerdown = (ev) => {
+    if (ev.button !== 0 || !ev.isPrimary) return;
+    offset = ev.clientX - bar.getBoundingClientRect().left;
+    bar.setPointerCapture(ev.pointerId);
+    panel.classList.add('resizing');
+    ev.preventDefault();
+  };
+  bar.onpointermove = (ev) => {
+    if (bar.hasPointerCapture(ev.pointerId)) resize(ev.clientX - panel.getBoundingClientRect().left - offset);
+  };
+  bar.onlostpointercapture = bar.onpointerup = bar.onpointercancel = () => panel.classList.remove('resizing');
+  bar.ondblclick = () => {
+    splitRatio = 0.5;
+    resize();
+  };
+  bar.onkeydown = (ev) => {
+    const left = panel.firstElementChild.offsetWidth;
+    const delta = ev.shiftKey ? 50 : 16;
+    const pos = { ArrowLeft: left - delta, ArrowRight: left + delta, Home: 0, End: panel.clientWidth };
+    if (ev.key in pos) {
+      ev.preventDefault();
+      resize(pos[ev.key]);
+    }
+  };
+  bar.resizePanes = resize;
+  resize();
+}
+
+// Count literal matches before escaping HTML. Only mark a bounded number of
+// ranges in dense payloads. The current match is always included.
+class DetailMatches {
+  constructor(state) {
+    this.count = 0;
+    this.index = state.index;
+    const needle = state.query;
+    if (needle) this.pattern = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+  }
+  scan(text) {
+    const first = this.count;
+    if (this.pattern) {
+      this.pattern.lastIndex = 0;
+      while (this.pattern.exec(text)) this.count++;
+    }
+    return first;
+  }
+  render(text, start = this.scan(text)) {
+    if (!this.pattern) return e(text);
+    let result = '',
+      last = 0;
+    for (const match of text.matchAll(this.pattern)) {
+      const active = start === this.index;
+      if (start++ >= 600 && !active) continue;
+      result +=
+        e(text.slice(last, match.index)) +
+        (active ? '<mark id="activeMatch">' : '<mark>') +
+        e(match[0]) +
+        '</mark>';
+      last = match.index + match[0].length;
+    }
+    return result + e(text.slice(last));
+  }
+}
+function findState() {
+  return (requestState(current.id).find ??= { query: '', index: 0, count: 0 });
+}
+function findToolbar() {
+  return `<div id="findBar" class="row" hidden>
+    <div class="search grow">${ic('search', 14)}<input id="detailQuery" autocomplete="off" spellcheck="false" maxlength="512"
+      aria-label="搜索当前详情" placeholder="搜索当前详情　⌘F"><small id="matchCount" aria-live="polite"></small></div>
+    ${ib('findPrev', '上一个匹配 (⇧Enter)', 'chevron-down') + ib('findNext', '下一个匹配 (Enter)', 'chevron-down') + ib('findClear', '清空搜索 (Esc)', 'x')}
+  </div>`;
+}
+function findChange(delta = 0) {
+  if (!current) return;
+  const state = findState();
+  if (delta && state.count) state.index = (state.index + delta + state.count) % state.count;
+  else {
+    state.query = $('#detailQuery').value;
+    state.index = 0;
+  }
+  detailPane(true);
+}
+function bindFind() {
+  const field = $('#detailQuery');
+  field.oninput = (ev) => {
+    if (!ev.isComposing) findChange();
+  };
+  field.oncompositionstart = () => {
+    field.composing = true;
+  };
+  field.oncompositionend = () => {
+    field.composing = false;
+    findChange();
+  };
+  field.onkeydown = (ev) => {
+    if (ev.isComposing) return;
+    if (ev.key === 'Enter') findChange(ev.shiftKey ? -1 : 1);
+    else if (ev.key === 'Escape') {
+      field.value = '';
+      findChange();
+    } else return;
+    ev.preventDefault();
+  };
+}
+function refreshFind(matches, reveal) {
+  const state = findState();
+  state.count = matches.count;
+  const field = $('#detailQuery');
+  if (field.value !== state.query && !field.composing) field.value = state.query;
+  const count = $('#matchCount');
+  count.textContent = !state.query ? '' : state.count ? `${state.index + 1} / ${state.count}` : '无匹配';
+  for (const action of ['findPrev', 'findNext', 'findClear'])
+    $('#findBar [data-action="' + action + '"]').disabled =
+      action === 'findClear' ? !state.query : !state.count;
+  if (reveal && state.query) $('#activeMatch')?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
 }

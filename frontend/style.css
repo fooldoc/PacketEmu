@@ -889,14 +889,13 @@ pre {
 }
 .split {
   display: grid;
-  grid-template-columns: 50% 50%;
+  grid-template-columns: var(--left-pane, 48%) 10px minmax(0, 1fr);
   min-height: 0;
   flex: 1;
 }
 .flowlist {
   display: flex;
   flex-direction: column;
-  border-right: var(--line);
   min-width: 0;
 }
 .flowhead,
@@ -1410,4 +1409,212 @@ dialog:has(#newEngine) .actions {
   padding: 12px 0 16px;
   margin: 8px 0 -16px;
   background: #1a1f28;
+}
+
+/* Capture workspace */
+#divider {
+  position: relative;
+  touch-action: none;
+  cursor: col-resize;
+  background: linear-gradient(90deg, transparent 40%, var(--edge) 40% 55%, #151921 55%);
+}
+#divider::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 24px);
+  left: 3px;
+  width: 4px;
+  height: 48px;
+  border-radius: 4px;
+  background: #50596a;
+}
+#divider:is(:hover, :focus-visible),
+.resizing #divider {
+  background: #26403f;
+  outline: none;
+}
+#divider:is(:hover, :focus-visible)::after,
+.resizing #divider::after {
+  background: var(--teal);
+}
+.split.resizing * {
+  cursor: col-resize;
+  -webkit-user-select: none;
+}
+.inspectPane {
+  container-type: inline-size;
+}
+#findBar {
+  flex: none;
+  padding: 9px 12px;
+  gap: 3px;
+  background: #151921;
+  border-bottom: var(--line);
+}
+#findBar[hidden] {
+  display: none;
+}
+#findBar .search {
+  height: 32px;
+  padding: 0 9px;
+  gap: 7px;
+  font-size: 12px;
+  background: #10141a;
+}
+#findBar .icon {
+  height: 28px;
+  width: 27px;
+}
+#findBar [data-action='findPrev'] svg {
+  transform: rotate(180deg);
+}
+#matchCount {
+  white-space: nowrap;
+  color: var(--teal);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#detail mark {
+  color: #ffdf96;
+  background: #674e2d;
+  border-radius: 2px;
+}
+#detail #activeMatch {
+  color: #10211d;
+  background: var(--teal);
+  box-shadow: 0 0 0 2px #61e3c443;
+}
+@container (max-width: 440px) {
+  #detail {
+    padding: 12px;
+  }
+  .detailTools .small svg {
+    display: none;
+  }
+  .detailTools .small {
+    padding: 0 8px;
+  }
+  .subtabs {
+    gap: 7px;
+  }
+}
+
+
+/* Replay editor */
+dialog:has(.editor) {
+  width: min(850px, 90vw);
+  max-height: 94vh;
+  padding: 18px 22px;
+}
+dialog:has(.editor) > section {
+  margin-top: 14px;
+}
+dialog:has(.editor) .actions {
+  margin-top: 15px;
+}
+.editor .replayAddress select {
+  width: 110px;
+  color: var(--teal);
+  font: 600 13px var(--mono);
+}
+.replaySections {
+  gap: 20px;
+  border-bottom: var(--line);
+}
+.replaySections button {
+  transition: none;
+  padding: 0 3px;
+  background: transparent;
+  border: none;
+  color: var(--dim);
+  font-size: 13px;
+  border-radius: 0;
+}
+.replaySections [aria-pressed='true'] {
+  color: var(--teal);
+  box-shadow: inset 0 -2px var(--teal);
+}
+#replayFields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#replayFields > .row {
+  height: 32px;
+}
+#replayFields .tabs {
+  padding: 2px;
+}
+#replayFields .tabs button {
+  font-size: 12px;
+  padding: 0 13px;
+  height: 26px;
+}
+.replayGrid,
+#replayRaw {
+  height: clamp(180px, 90vh - 330px, 380px);
+  border: var(--line);
+  border-radius: 10px;
+  background: #13171e;
+  overflow: auto;
+}
+#replayRaw {
+  resize: none;
+  line-height: 1.7;
+}
+.replayRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) 38px;
+  align-items: center;
+  border-bottom: var(--line);
+}
+.headers .replayRow {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) 80px 38px;
+}
+.replayRow.colNames {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--dim);
+  font-size: 12px;
+  background: #202631;
+}
+.replayRow.colNames span {
+  padding: 7px 12px;
+}
+.replayRow textarea {
+  background: transparent;
+  height: 100%;
+  padding: 9px 12px;
+  border-radius: 0;
+  border: none;
+  border-right: var(--line);
+  resize: none;
+  outline-offset: -2px;
+  line-height: 19px;
+  color: #e5eaf1;
+}
+.replayRow textarea[data-field='key'] {
+  color: #a4c3ef;
+}
+.replayRow:focus-within {
+  background: #19242d;
+}
+.replayRow [type='checkbox'] {
+  accent-color: var(--teal);
+  justify-self: center;
+  width: 15px;
+  height: 15px;
+}
+.replayRow button:hover:enabled {
+  color: var(--bad);
+}
+.replayGrid button[data-edit='add'] {
+  margin: 8px;
+  color: var(--teal);
+}
+.replayNote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }

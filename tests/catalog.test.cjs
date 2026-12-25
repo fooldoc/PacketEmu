@@ -31,7 +31,7 @@ function environment() {
     setInterval: noop,
   });
   const run = (code) => vm.runInContext(code, ctx);
-  for (const name of ['icons.js', 'catalog.js', 'inspector.js', 'app.js']) {
+  for (const name of ['icons.js', 'catalog.js', 'inspector.js', 'replay.js', 'app.js']) {
     run(fs.readFileSync(path.join(__dirname, '..', 'frontend', name), 'utf-8'));
   }
   return { run, requests, field, timers, receive: ctx.window.receive };
@@ -336,4 +336,127 @@ test('Google installation selects its own core and the private ADB without chang
   receive({ id: requests.at(-1).id, error: 'cancel' });
   await assert.rejects(job, /cancel/);
   assert.equal(run('downloading'), false);
+});
+
+test('divider follows drag, clamps both sides, keeps the ratio and resets on double click', () => {
+  const { run, field } = captureFixture();
+  let left;
+  const panel = {
+    clientWidth: 1010,
+    style: {
+      setProperty: (_, value) => {
+        left = parseFloat(value);
+      },
+    },
+    classList: { add() {}, remove() {} },
+    getBoundingClientRect: () => ({ left: 120 }),
+    get firstElementChild() {
+      return { offsetWidth: left };
+    },
+  };
+  const bar = Object.assign(field('#divider'), {
+    parentElement: panel,
+    offsetWidth: 10,
+    setAttribute() {},
+    getBoundingClientRect: () => ({ left: 120 + left }),
+    setPointerCapture() {},
+    hasPointerCapture: () => true,
+  });
+  run('bindDivider()');
+  assert.equal(left, 500);
+  bar.onpointerdown({ button: 0, isPrimary: true, clientX: 624, preventDefault() {} });
+  bar.onpointermove({ clientX: 524 });
+  assert.equal(left, 400);
+  run('bindDivider()');
+  assert.equal(left, 400);
+  bar.onpointermove({ clientX: 0 });
+  assert.equal(left, 275);
+  bar.onkeydown({ key: 'End', preventDefault() {} });
+  assert.equal(left, 652);
+  bar.ondblclick();
+  assert.equal(left, 500);
+});
+
+test('detail find is literal, case insensitive, escaped, bidirectional and scoped to the tab', async () => {
+  const { run, field } = captureFixture();
+  run(`current=rows.get('0');focusId='0';current.response.body='A.[+ <img> a.[+';detailPane()`);
+  field('#detailQuery').value = 'a.[+';
+  run('findChange()');
+  assert.equal(field('#matchCount').textContent, '1 / 2');
+  assert.match(field('#detail').innerHTML, /id="activeMatch">A\.\[\+/);
+  assert.match(field('#detail').innerHTML, /&lt;img&gt;/);
+  await run("action('findPrev')");
+  assert.equal(field('#matchCount').textContent, '2 / 2');
+  await run("action('findNext')");
+  assert.equal(field('#matchCount').textContent, '1 / 2');
+  run("current=rows.get('1'); detailPane()");
+  assert.equal(field('#detailQuery').value, '');
+  run("current=rows.get('0'); detailPane()");
+  assert.equal(field('#detailQuery').value, 'a.[+');
+  assert.equal(run('query'), '');
+  field('#detailQuery').value = 'missing';
+  run('findChange()');
+  assert.equal(field('#matchCount').textContent, '无匹配');
+  assert.doesNotMatch(field('#detail').innerHTML, /<mark/);
+});
+
+test('find reaches deep JSON beyond the first page without discarding folds', async () => {
+  const { run, field } = captureFixture();
+  run(`current=rows.get('0');focusId='0';contentTab='json';
+    current.response.body=JSON.stringify(Array.from({length:900},(_,i)=>({child:i===850?'unique-value':'n'})));
+    detailPane()`);
+  field('#detailQuery').value = 'unique-value';
+  run('findChange()');
+  assert.match(field('#detail').innerHTML, /id="activeMatch">unique-value/);
+  assert.match(field('#detail').innerHTML, /\[850\]/);
+  assert.equal(run('jsonState().flipped.size'), 0);
+  field('#detailQuery').value = '';
+  run('findChange()');
+  assert.doesNotMatch(field('#detail').innerHTML, /unique-value/);
+  assert.match(field('#detail').innerHTML, /继续显示/);
+});
+
+test('headers and decoded URL parameters can be searched without touching other requests', async () => {
+  const { run, field } = captureFixture();
+  run(`current=rows.get('0');focusId='0';current.url+='?name=%E6%B5%8B%E8%AF%95';
+    current.response.headers=[['X-Demo','测试']];contentTab='headers';detailPane()`);
+  field('#detailQuery').value = '测试';
+  run('findChange()');
+  assert.match(field('#detail').innerHTML, /id="activeMatch">测试/);
+  await run("action('part','params')");
+  assert.match(field('#detail').innerHTML, /id="activeMatch">测试/);
+  await run("action('part','raw')");
+  assert.equal(field('#matchCount').textContent, '无匹配');
+});
+
+test('URL and form round trips preserve repeated names, malformed escapes and bare flags', () => {
+  const { run } = environment();
+  const wire = 'v=a%2bb&v=a+b&flag&empty=&x=%252B&check=a=b&&odd=%FF&';
+  run(`var fields=parseFields(${JSON.stringify(wire)})`);
+  assert.equal(run('fields[0].value'), 'a+b');
+  assert.equal(run('fields[1].value'), 'a b');
+  assert.equal(run('fields[4].value'), '%2B');
+  assert.equal(run('wireFields(fields,false)'), wire);
+  run("fields[1].value='测试 +&='");
+  assert.equal(run('wireFields(fields,true)'), wire.replace('a+b', '%E6%B5%8B%E8%AF%95+%2B%26%3D'));
+  assert.equal(run('wireFields(fields,false)'), wire.replace('a+b', '%E6%B5%8B%E8%AF%95%20%2B%26%3D'));
+  assert.equal(run("splitQuery('https://a.test/a?x=a?b#frag').query"), 'x=a?b');
+  assert.equal(
+    run("formBody([['Content-Type','application/x-www-form-urlencoded; charset=UTF-8']], '')"),
+    true,
+  );
+  assert.equal(run("formBody([['Content-Type','application/json']], '{\"a\":\"a=b\"}')"), false);
+});
+
+test('header editor preserves literal plus, repeated headers and protected header restrictions', () => {
+  const { run } = environment();
+  run("var headers=parseHeaders('X-Test: b%3dread+me\\nX-Test: plain:two')");
+  assert.equal(run('headers[0].value'), 'b=read+me');
+  assert.equal(run('wireHeaders(headers)[0][1]'), 'b%3dread+me');
+  run("headers[0].value='值 +&'");
+  assert.equal(run('wireHeaders(headers)[0][1]'), '%E5%80%BC%20%2B%26');
+  assert.equal(run('wireHeaders(headers)[1][1]'), 'plain:two');
+  for (const key of ['Cookie', 'Authorization', 'Content-Length', 'bad name'])
+    assert.throws(() => run(`wireHeaders([{key:'${key}',value:'x'}])`));
+  assert.throws(() => run("wireHeaders([{key:'X-Test',value:'x\\r\\nY: z'}])"));
 });

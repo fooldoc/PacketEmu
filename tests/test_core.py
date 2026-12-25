@@ -261,13 +261,17 @@ print(sys.stdin.read(), end="")
 class LocalHTTP(unittest.TestCase):
     def test_edit_replay(self):
         calls = []
+        forms = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
-                data = json.loads(self.rfile.read(int(self.headers.get("Content-Length"))))
-                calls.append(
-                    (self.path, data, self.headers.get("Cookie"), self.headers.get("Authorization"))
-                )
+                raw = self.rfile.read(int(self.headers.get("Content-Length")))
+                if self.headers.get_content_type() == "application/x-www-form-urlencoded":
+                    forms.append((self.path, raw, self.headers.get_all("X-Tag"), self.headers.get("X-Box")))
+                else:
+                    calls.append(
+                        (self.path, json.loads(raw), self.headers.get("Cookie"), self.headers.get("Authorization"))
+                    )
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -315,6 +319,23 @@ class LocalHTTP(unittest.TestCase):
                         ("/demo?q=2", {"id": 2}, None, None),
                     ],
                 )
+                form = "word=%E6%B5%8B%E8%AF%95+%2B%26%3D&key=A&key=B&flag"
+                form_headers = [
+                    ("Content-Type", "application/x-www-form-urlencoded"),
+                    ("X-Tag", "one"),
+                    ("X-Tag", "two"),
+                    ("X-Box", "b%3Dtest%2B"),
+                    ("Content-Length", "2"),
+                ]
+                self.assertEqual(
+                    proxy.replay(first["id"], "POST", url + "?x=a%2Bb", form_headers, form), 200
+                )
+                self.assertEqual(
+                    forms, [("/demo?x=a%2Bb", form.encode(), ["one", "two"], "b%3Dtest%2B")]
+                )
+                for bad in [("X-Demo", "test\r\nX-Injected: 1"), ("Bad Header", "test")]:
+                    with self.assertRaises(ValueError):
+                        proxy.replay(first["id"], "POST", url, [bad], form)
                 hist.clear()
             finally:
                 proxy.stop()

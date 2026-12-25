@@ -174,12 +174,15 @@ class Proxy:
             or old.get("request", {}).get("encoding") == "base64"
         ):
             raise ValueError("仅支持完整的文本请求")
-        clean = {"Host": dst.netloc}
+        # Repeated request fields carry order. Do not collapse them into a dict.
+        clean = []
         for key, value in headers:
             if key.lower() not in TRANSPORT | PRIVATE and not key.startswith(":"):
-                if re.search(r"[\r\n]", key + value):
+                if not re.fullmatch(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+", key) or re.search(
+                    r"[\r\n\0]", value
+                ):
                     raise ValueError("无效的请求头")
-                clean[key] = value
+                clean.append((key, value))
         path = (dst.path or "/") + ("?" + dst.query if dst.query else "")
         if dst.scheme == "https":
             conn = http.client.HTTPSConnection(
@@ -190,7 +193,14 @@ class Proxy:
             conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
             path = dst.scheme + "://" + dst.netloc + path
         try:
-            conn.request(method, path, body.encode() if body else None, headers=clean)
+            payload = body.encode("utf-8")
+            conn.putrequest(method, path, skip_host=True)
+            conn.putheader("Host", dst.netloc)
+            for key, value in clean:
+                conn.putheader(key, value)
+            if payload or method in ("POST", "PUT", "PATCH"):
+                conn.putheader("Content-Length", str(len(payload)))
+            conn.endheaders(payload)
             response = conn.getresponse()
             response.read(6 * 1024**2)
             return response.status

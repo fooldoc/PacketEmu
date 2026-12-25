@@ -184,7 +184,7 @@ function nav() {
   $('#health').innerHTML =
     `<div class="row"><i class="signal ${ready() ? 'on' : 'warn'}"></i><b>${ready() ? '环境已就绪' : '需要安装组件'}</b><span class="grow"></span>${ic('chevron-right', 14)}</div><div class="gap"></div><small>本地可用空间　${size(env.free)}</small>`;
   $('#bottom').innerHTML =
-    `<div class="row" style="padding:0 9px">${ic('box', 15)}<small>Apple Silicon</small><span class="version">v0.4.0</span></div>`;
+    `<div class="row" style="padding:0 9px">${ic('box', 15)}<small>Apple Silicon</small><span class="version">v0.4.1</span></div>`;
 }
 $('#health').onclick = () => go('settings');
 function header(title, actions, hint = '') {
@@ -756,7 +756,7 @@ function settings() {
  <p class="muted mt">仅监听 127.0.0.1。模拟器各自拥有独立代理端口，停止抓包会还原设备原有代理。Mac 系统代理和信任设置不会自动修改。</p>
  <div class="row mt">${btn('cert', '查看公开 CA 证书', 'file-key', 'ghost')}<span class="grow"></span>${btn('saveSettings', '保存设置', 'check', 'primary')}</div></div>
  <div class="panel pad mt"><h2>数据与隐私</h2><p class="sub mt">代理会话仅保留在内存中，最多 2,500 条或 64 MB。请求和响应各预览前 256 KB，大流量内容可能仅保留元数据。PCAP 文件会保存在本地，可能包含敏感信息，请及时清理。</p>
- <div class="row mt">${btn('licenses', '开源许可', 'book-open', 'small ghost')}<span class="muted">PacketEmu 0.4.0 · macOS / Apple Silicon</span></div></div></div>`;
+ <div class="row mt">${btn('licenses', '开源许可', 'book-open', 'small ghost')}<span class="muted">PacketEmu 0.4.1 · macOS / Apple Silicon</span></div></div></div>`;
 }
 function logs() {
   $('#page').innerHTML =
@@ -840,7 +840,10 @@ function capture() {
    flowLayout,
  )}<select id="filterOrigin"><option value="">所有来源</option></select><select id="proto">${['', 'HTTP', 'HTTPS', 'SSE', 'NDJSON', 'WS', 'gRPC', 'TLS', 'DNS', 'TCP', 'UDP', 'ICMP', 'PKT', 'ERROR'].map((k) => opt(k, k || '所有协议', protocol)).join('')}</select>${ib('pause', pausedRows ? '恢复刷新' : '暂停列表刷新', pausedRows ? 'play' : 'pause')}</div>
  <div class="split"><div class="flowlist"><div id="flowHeader">${flowLayout === 'list' ? '<div class="flowhead"><span>方法</span><span>主机与路径</span><span>状态</span><span>耗时</span></div>' : ''}</div><div id="records"></div></div>
- <div class="inspectPane"><div id="requestTabs"></div><div id="detail"></div></div></div><div class="row foot"><span id="total"></span><span class="grow"></span><span>${pausedRows ? '列表已暂停，仍在采集' : '仅在授权环境中调试'}</span></div></div>`;
+ <div id="divider" role="separator" aria-label="调整列表和详情宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复均分"></div>
+ <div class="inspectPane"><div id="requestTabs"></div>${findToolbar()}<div id="detail"></div></div></div><div class="row foot"><span id="total"></span><span class="grow"></span><span>${pausedRows ? '列表已暂停，仍在采集' : '仅在授权环境中调试'}</span></div></div>`;
+  bindDivider();
+  bindFind();
   if ($('#deviceSelect'))
     $('#deviceSelect').onchange = (a) => {
       selected = a.target.value;
@@ -976,8 +979,8 @@ async function details(id, reset = true) {
   current = d;
   tab = state.side ?? (d.response?.body ? 'response' : 'request');
   contentTab = state.part;
-  detailPane();
-  if ($('#detail')) $('#detail').scrollTop = state.scroll;
+  detailPane(reset);
+  if ($('#detail') && !(reset && state.find?.query)) $('#detail').scrollTop = state.scroll;
 }
 function format(text) {
   try {
@@ -986,16 +989,18 @@ function format(text) {
     return text;
   }
 }
-function pairs(entries) {
+function pairs(entries, matches) {
   return entries.length
-    ? entries.map(([k, v]) => `<div class="pair"><span>${e(k)}</span><div>${e(v)}</div></div>`).join('')
+    ? entries.map(([k, v]) => `<div class="pair"><span>${matches.render(k)}</span><div>${matches.render(v)}</div></div>`).join('')
     : '<p class="muted">暂无内容</p>';
 }
-function detailPane() {
+function detailPane(reveal = false) {
   const el = $('#detail');
   if (!el) return;
   renderRequestTabs();
   let d = current;
+  const findBar = $('#findBar');
+  if (findBar) findBar.hidden = !d || !rows.has(d.id);
   if (!d || !rows.has(d.id)) {
     el.innerHTML = empty('panel-right', '选择一条记录', '在这里查看请求头、响应内容和参数。');
     return;
@@ -1004,7 +1009,9 @@ function detailPane() {
     raw = part.body || '';
   const editable =
     ['HTTP', 'HTTPS'].includes(d.protocol) && !d.request?.truncated && d.request?.encoding !== 'base64';
-  const url = e(d.url);
+  const state = findState();
+  const matches = new DetailMatches(state);
+  const url = matches.render(d.url || '');
   let params = [];
   try {
     params = Array.from(new URL(d.url).searchParams.entries());
@@ -1021,16 +1028,20 @@ function detailPane() {
           : 'title="复制完整请求，可能包含 Cookie、令牌和正文"',
       )
     : '';
-  let body =
+  const body =
     contentTab === 'json'
-      ? jsonView(raw)
+      ? jsonView(raw, matches)
       : contentTab === 'headers'
-        ? pairs(part.headers || [])
+        ? pairs(part.headers || [], matches)
         : contentTab === 'params'
-          ? pairs(params)
+          ? pairs(params, matches)
           : raw
-            ? `<pre id="bodyText">${e(contentTab === 'pretty' ? format(raw) : raw)}</pre>`
+            ? `<pre id="bodyText">${matches.render(contentTab === 'pretty' ? format(raw) : raw)}</pre>`
             : '<small>无正文</small>';
+  if (state.index && state.index >= matches.count) {
+    state.index = 0;
+    return detailPane(reveal);
+  }
   el.innerHTML = `<div class="row detailTools"><b class="mono clip ${methodStyle(d.method)}">${e(d.method)} · ${e(d.protocol)}${d.stream ? ' · ' + e(d.stream) : ''}${d.phase === 'streaming' ? ' · 接收中' : ''}</b>
  <span class="grow"></span>${ib('copyURL', '复制地址', 'copy')}${curl}${editable ? btn('edit', '编辑重发', 'pencil-line', 'small') : ''}</div>
  <div class="url select">${url}</div><div class="meta">${e(d.source)}　${clock(d.ts)}　${e(d.version || '')}　${e(d.status || '')}　${size(part.size)}</div>
@@ -1054,54 +1065,8 @@ function detailPane() {
    .map(([k, v]) => btn('part', v, '', contentTab === k ? 'active' : '', k))
    .join('')}</div>
  ${part.truncated ? '<div class="bad">内容已截断</div>' : ''}${part.encoding === 'base64' ? '<div class="muted">二进制 · Base64</div>' : ''}<div id="bodyDetail">${body}</div>`;
+  refreshFind(matches, reveal);
 }
-function editor() {
-  const d = current;
-  const omit =
-    /^(?:host|content-length|transfer-encoding|accept-encoding|content-encoding|connection|proxy-connection|cookie|authorization|proxy-authorization|x-api-key|x-auth-token)$/i;
-  const headers = (d.request?.headers || [])
-    .filter(([k]) => !omit.test(k))
-    .map(([k, v]) => k + ': ' + v)
-    .join('\n');
-  modal(
-    '编辑并重发',
-    `<div class="editor">
- <p>以本机代理重新发送到原站点。已移除 Cookie、Authorization 等常用认证头。请检查参数和正文，重发可能再次执行服务器操作。</p>
- <div class="row"><select id="method" style="width:110px">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((k) => opt(k, k, d.method)).join('')}</select><input class="grow mono" id="url" spellcheck="false" value="${e(d.url)}"></div>
- <small>请求头 · 每行一个</small><textarea id="headers" spellcheck="false" rows="4">${e(headers)}</textarea>
- <div class="row between"><small>请求正文</small>${btn('pretty', '格式化 JSON', 'braces', 'small')}</div>
- <textarea id="payload" rows="8" spellcheck="false">${e(d.request?.body || '')}</textarea>
- </div>`,
-    '确认发送',
-    async () => {
-      const headers = $('#headers')
-        .value.split(/\r?\n/)
-        .filter((s) => s.trim())
-        .map((l) => {
-          const j = l.indexOf(':');
-          if (j <= 0) throw Error('检查请求头格式');
-          return [l.slice(0, j).trim(), l.slice(j + 1).trim()];
-        });
-      if (!env.proxy.active) await rpc('start');
-      const status = await rpc('replay', {
-        idx: d.id,
-        method: $('#method').value,
-        url: $('#url').value,
-        headers,
-        body: $('#payload').value,
-      });
-      closeModal();
-      origin = '';
-      protocol = '';
-      query = '';
-      pausedRows = null;
-      capture();
-      toast('已通过 Mac 通道重发 · HTTP ' + status);
-    },
-    true,
-  );
-}
-
 async function show(n) {
   const d = dev(n);
   if (!d?.serial) throw Error('设备尚未运行');
@@ -1449,13 +1414,22 @@ async function action(op, key, b) {
       }
       await details(key);
       break;
-    case 'side':
-      tab = key;
-      detailPane();
+    case 'findNext':
+    case 'findPrev':
+      findChange(op === 'findNext' ? 1 : -1);
       break;
+    case 'findClear':
+      $('#detailQuery').value = '';
+      findChange();
+      $('#detailQuery').focus();
+      break;
+    case 'side':
     case 'part':
-      contentTab = key;
-      detailPane();
+      if (op === 'side') tab = key;
+      else contentTab = key;
+      findState().index = 0;
+      $('#detail').scrollTop = 0;
+      detailPane(true);
       break;
     case 'copyCurl':
       await copyCurl();
@@ -1474,9 +1448,6 @@ async function action(op, key, b) {
       break;
     case 'edit':
       editor();
-      break;
-    case 'pretty':
-      $('#payload').value = format($('#payload').value);
       break;
     case 'saveSettings':
       env.settings = await rpc('settings', {
@@ -1505,7 +1476,10 @@ async function action(op, key, b) {
   }
 }
 window.addEventListener('resize', () => {
-  if (page === 'capture') $('#records')?.onscroll?.();
+  if (page === 'capture') {
+    $('#divider')?.resizePanes?.();
+    $('#records')?.onscroll?.();
+  }
 });
 document.addEventListener('click', async (a) => {
   const b = a.target.closest('[data-action]');
@@ -1525,9 +1499,11 @@ document.addEventListener('change', async (a) => {
   }
 });
 document.addEventListener('keydown', (a) => {
-  if ((a.metaKey || a.ctrlKey) && a.key === 'f') {
+  if ((a.metaKey || a.ctrlKey) && a.key.toLowerCase() === 'f' && !$('#modal').open) {
     a.preventDefault();
-    $('.search input')?.focus();
+    const field = page === 'capture' && current && !a.shiftKey ? $('#detailQuery') : $('.search input');
+    field?.focus();
+    field?.select();
   }
 });
 async function init() {
